@@ -6,6 +6,46 @@
   const tabs = { upload: "Upload", bulk: "Bulk upload", draft: "Drafts", ready: "Ready" };
   const platforms = ["TikTok", "Instagram", "YouTube"];
   const voices = { general: "General", first: "First person" };
+  /* 29 Dec 2026 (Luke: "the option on the posting section to write the caption ourselves or to allow codex to do it,
+     but we should always control the hashtags"). The caption is the description only; the hashtags are Luke's. */
+  const captionModes = { codex: "Codex writes it", manual: "Write it myself" };
+  const MAX_TAGS = 30, MAX_TAG_CHARS = 400;
+  // The same app limits as netlify/lib/hashtags.mjs TAG_LIMIT and CAPTION_LIMIT.
+  const TAG_LIMIT = { tiktok:MAX_TAGS, instagram:5, youtube:15 }, CAPTION_LIMIT = { tiktok:2200, instagram:2200, youtube:5000 };
+  const appTagHint = (p, platform) => {
+    const most = TAG_LIMIT[platform] || MAX_TAGS, name = platforms[["tiktok","instagram","youtube"].indexOf(platform)] || "The app";
+    return p.tags.length > most ? name + " takes " + most + " hashtags on a post: the phone types the first " + most + "." : "";
+  };
+  // A planner value as saved: hashtags is an object, so compare its contents, not the object.
+  const sameValue = (a, b) => {
+    if (a && b && typeof a === "object" && typeof b === "object") {
+      const ka = Object.keys(a), kb = Object.keys(b);
+      return ka.length === kb.length && ka.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]));
+    }
+    return a === b;
+  };
+  // The same rules as netlify/lib/hashtags.mjs parseHashtags (tests/hashtags.test.mjs keeps them equal).
+  function hashtags(input) {
+    const tags = [], seen = new Set(), bad = [];
+    for (const piece of String(input || "").normalize("NFC").split(/[\s,;\u3001\uff0c]+/u).flatMap(w => w.split(/(?<=[^#\uff03])(?=[#\uff03])/u))) {
+      if (!piece) continue;
+      const body = piece.replace(/^[#\uff03]+/u, "");
+      if (!body) continue;
+      if (!/^[\p{L}\p{M}\p{N}_]+$/u.test(body) || !/\p{L}/u.test(body) || [...body].length > 60) {
+        if (!bad.includes(piece)) bad.push(piece);
+        continue;
+      }
+      const key = body.toLocaleLowerCase("en");
+      if (seen.has(key)) continue;
+      seen.add(key); tags.push("#" + body);
+    }
+    const text = tags.join(" ");
+    const over = tags.length > MAX_TAGS ? "At most " + MAX_TAGS + " hashtags on a post." :
+      [...text].length > MAX_TAG_CHARS ? "Keep the hashtags under " + MAX_TAG_CHARS + " characters." : "";
+    return { tags, text, bad, over };
+  }
+  const tagIssue = p => p.bad.length ? "These can’t be hashtags: " + p.bad.slice(0,5).join(" ") +
+    ". Use letters, numbers and _ only, no spaces or signs." : p.over;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const plural = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
@@ -83,7 +123,8 @@
     root.setAttribute("aria-labelledby","cuTitle");
     const back = document.activeElement;
     const day = host.valid(options.day) ? options.day : host.today();
-    const defaults = () => ({ day, end:"", mode:"pace", pace:1, spread:true, voice:"general", ig:false, group:"" });
+    const defaults = () => ({ day, end:"", mode:"pace", pace:1, spread:true, voice:"general", ig:false, group:"",
+      captionMode:"codex", hashtags:{} });
     let config = defaults(), rows = [], posts = host.posts(), batch = uid(), serial = 0;
     let tab = Object.hasOwn(tabs, options.tab) ? options.tab : "upload";
     let view = "edit", busy = "", intent = "", notice = "", problem = "", selection = new Set(), search = "";
@@ -100,8 +141,18 @@
     const byId = id => root.querySelector("#" + id);
     const working = () => rows.some(isWorking);
     const paused = () => rows.some(r => r.job?.status === "paused");
-    const newPlan = () => posts?.autoPlan === true && rows.length > 0 &&
+    const newPlan = () => posts?.autoPlan === true && rows.length > 0 && config.captionMode !== "manual" &&
       rows.every(r => r.file && !r.it && !r.transfer && !r.job);
+    // Each destination's hashtags: typed here, else the set that account used last.
+    const tagsValue = a => Object.hasOwn(config.hashtags, a.id) ? config.hashtags[a.id] : a.farm?.lastHashtags || "";
+    function tagsPlan() {
+      const out = {};
+      for (const a of groupRows(group(),config.ig)) {
+        const p = hashtags(tagsValue(a));
+        if (!tagIssue(p)) out[a.id] = p.text;
+      }
+      return out;
+    }
     const autoPending = () => rows.some(r => r.it?.autoPending);
     const pendingMessage = "HQ is already scheduling this upload. Follow progress in Calendar.";
     const byKey = () => "v" + (++serial);
@@ -259,7 +310,9 @@
       const dateOK = host.valid(p.day);
       config = { ...defaults(), mode:p.mode || "pace", pace:p.pace || 1, spread:p.spread !== false,
         day:dateOK ? p.day : day, end:dateOK && p.end >= p.day ? p.end : "",
-        ig:!!p.ig, voice:(items.length > 1 && p.batchVoice) || p.voice || "general", group:p.group || "" };
+        ig:!!p.ig, voice:(items.length > 1 && p.batchVoice) || p.voice || "general", group:p.group || "",
+        captionMode:p.captionMode === "manual" ? "manual" : "codex",
+        hashtags:p.hashtags && typeof p.hashtags === "object" ? { ...p.hashtags } : {} };
       const together = items.length > 1 && !!p.batch && items.every(i => i.planner?.batch === p.batch) &&
         library(posts).filter(it => it.planner?.batch === p.batch).length === items.length;
       if (together || transfer) batch = p.batch || uid();
@@ -324,7 +377,8 @@
         ...(rows.length > 1 ? {batchVoice:config.voice} : {}),
         batch:rows.length > 1 ? batch : p?.batch || batch, order:rows.length > 1 ? index : p?.order || 0,
         group:config.group, day:config.day, end:config.end, mode:config.mode, pace:config.pace,
-        spread:config.spread, ig:config.ig, pinDay:r.pinDay || "", pinTime:r.pinTime || "" };
+        spread:config.spread, ig:config.ig, pinDay:r.pinDay || "", pinTime:r.pinTime || "",
+        captionMode:config.captionMode, hashtags:tagsPlan() };
     }
     function scheduleSave() {
       if (!rows.some(r => r.it && !r.it.autoPending)) return;
@@ -349,7 +403,7 @@
       const pending = rows.map((r,i) => {
         if (!r.it || r.gone || r.it.autoPending) return null;
         const before = r.it.planner || { version:0 }, plan = plannerFor(r,i,shelf);
-        const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => before[k] !== v));
+        const delta = Object.fromEntries(Object.entries(plan).filter(([k,v]) => !sameValue(before[k], v)));
         if (!Object.keys(delta).length) { r.saveError = ""; return null; }
         return { r, delta, version:before.version };
       }).filter(Boolean);
@@ -443,12 +497,34 @@
       const selected = rows.length === 1 ? rows[0].voice : config.voice;
       const label = rows.length > 1 ? "Batch caption voice" : "Caption voice";
       const afterUpload = !rows.length || rows.some(r => !r.it);
-      return '<div class="cu-group"><h4 id="cuVoice">' + label + '</h4><div class="cu-segment" role="group" aria-labelledby="cuVoice">' +
+      const manual = config.captionMode === "manual";
+      return '<div class="cu-group"><h4 id="cuMode">Caption</h4><div class="cu-segment" role="group" aria-labelledby="cuMode">' +
+        Object.keys(captionModes).map(m => button("captionmode",captionModes[m],{value:m,on:config.captionMode === m,
+          disabled:!!busy || working() || !!intent})).join("") + '</div>' +
+        (manual ? line(afterUpload ? "After upload, write the description for each video. Your hashtags go below." :
+          "Write the description yourself. Your hashtags go below.") :
+        '<h4 id="cuVoice">' + label + '</h4><div class="cu-segment" role="group" aria-labelledby="cuVoice">' +
         Object.keys(voices).map(v => button("voice",voices[v],{value:v,on:selected === v})).join("") + '</div>' +
-        line(afterUpload ? (selected === "first" ? "After upload, Codex writes as you and adds hashtags." :
-          "After upload, Codex drafts captions and hashtags.") :
-          (selected === "first" ? "Codex writes as you, with hashtags." : "Codex describes the video and adds hashtags.")) +
-        (rows.some(r => r.it?.draft.voice !== r.voice && r.it?.draft.voice) ? line("Choose Rewrite to change existing captions.") : "") + '</div>';
+        line(afterUpload ? (selected === "first" ? "After upload, Codex writes the description as you." :
+          "After upload, Codex describes the video.") :
+          (selected === "first" ? "Codex writes the description as you." : "Codex describes the video.")) +
+          line("Codex never writes hashtags. Yours go below.")) +
+        (!manual && rows.some(r => r.it?.draft.voice !== r.voice && r.it?.draft.voice) ? line("Choose Rewrite to change existing captions.") : "") + '</div>';
+    }
+    function hashtagControls(x) {
+      const list = groupRows(x,config.ig);
+      if (!list.length) return "";
+      let none = true;
+      const fields = list.map(a => {
+        const value = tagsValue(a), p = hashtags(value), name = platforms[["tiktok","instagram","youtube"].indexOf(a.platform)];
+        if (p.tags.length) none = false;
+        return '<label>' + esc(name) + ' @' + esc(a.handle) + '<input data-field="hashtags" data-account="' + esc(a.id) +
+          '" value="' + esc(value) + '"' + off(busy || working() || !!intent) + ' placeholder="#movieedit #scene" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Hashtags for ' +
+          esc(name) + ' @' + esc(a.handle) + '"></label>' + line(tagIssue(p) || appTagHint(p, a.platform),"warn");
+      }).join("");
+      return '<div class="cu-group cu-tags"><h4>Hashtags</h4>' + fields +
+        line(none ? "No hashtags yet. The post goes out with the description only." :
+          "The farm types these after the description. Each account starts with the ones it used last.") + '</div>';
     }
     function paceControls() {
       const mode = config.mode, custom = ![1,2,5].includes(config.pace);
@@ -473,7 +549,7 @@
         option("",loading ? "Loading accounts…" : "Choose an account group",!x) + choices.map(a =>
           option(a.key, a.label + " · @" + a.tt.handle + (a.issue ? " · " + a.issue : ""), a.key === config.group)).join("") +
         '</select></label>' + (choices.length || loading ? "" : line("No matching groups. Check Accounts, then refresh.","warn")) +
-        route(x,issue) + '</div>' + voiceControls() + (multi ? paceControls() : "") +
+        route(x,issue) + '</div>' + voiceControls() + hashtagControls(x) + (multi ? paceControls() : "") +
         '<div class="cu-group"><div class="cu-dates">' + dateField("day",multi ? "Start" : "Start date",config.day) +
         (multi ? dateField("end",config.mode === "range" ? "End" : "End (optional)",config.end,config.day) : "") + '</div>' +
         (!issue ? '<div id="cuNext" class="cu-opening" role="status">' + availability() + '</div>' : "") + '</div></aside>';
@@ -497,19 +573,20 @@
         (!r.gone && !r.error ? pinControls(r,true) : "") + '</div>';
     }
     function caption(r) {
-      const d = r.it.draft, key = r.key;
+      const d = r.it.draft, key = r.key, mine = d.state === "manual";
       const status = writing(r) ? "Codex is writing…" : d.state === "error" ? "Caption needs attention" :
-        d.source === "manual" ? "Edited" : "Codex" + (d.frames ? " · " + plural(d.frames,"frame") : "");
-      return '<div class="cu-caption"><div class="cu-split"><b>Caption &amp; hashtags</b><small>' + esc(status) + '</small></div>' +
+        mine ? "Yours to write" : d.source === "manual" ? "Edited" : "Codex" + (d.frames ? " · " + plural(d.frames,"frame") : "");
+      return '<div class="cu-caption"><div class="cu-split"><b>Description</b><small>' + esc(status) + '</small></div>' +
         (d.state === "error" ? line(d.reason || "Try Rewrite or enter your own caption.","warn") : "") +
-        (r.edit ? '<textarea data-field="caption" rows="4" maxlength="2200" aria-label="Caption and hashtags">' + esc(r.edit.text) + '</textarea>' +
+        (mine && !r.edit ? line("Write the description for this video. The hashtags come from the Hashtags box.") : "") +
+        (r.edit ? '<textarea data-field="caption" rows="4" maxlength="2200" aria-label="Description">' + esc(r.edit.text) + '</textarea>' +
           (r.conflict ? line("This changed elsewhere. Latest saved copy is shown below.","warn") +
             '<p class="cu-copy">' + esc(d.text) + '</p>' : "") +
           '<div class="cu-flex">' + button("save",r.conflict ? "Save my version" : "Save caption",{key,cls:"solid"}) +
           button("cancel-edit","Cancel",{key}) + '</div>' :
           (d.text ? '<p class="cu-copy">' + esc(d.text) + '</p>' : "") +
-          '<div class="cu-flex">' + button("edit", d.text ? "Edit" : "Write my own",{key}) +
-          button("rewrite","Rewrite",{key,disabled:writing(r) && r.voice === d.voice && !r.delayed}) +
+          '<div class="cu-flex">' + button("edit", d.text ? "Edit" : mine ? "Write the description" : "Write my own",{key,cls:mine ? "solid" : ""}) +
+          button("rewrite",mine ? "Ask Codex" : "Rewrite",{key,disabled:writing(r) && r.voice === d.voice && !r.delayed}) +
           (d.undo ? button("undo","Undo",{key}) : "") + '</div>') +
         (d.studioCheck ? line("Check special characters before posting.","warn") : "") +
         (r.repeat ? line("Similar caption in this batch. Check it or choose Rewrite.","warn") : "") + '</div>';
@@ -691,7 +768,8 @@
         button("stop",intent === "now" ? "Stop Post now" : "Stop planning") : "") +
         '<small>' + (working() ? "Keep this tab open during upload." : "Waiting for captions…") + '</small>';
       const hasNew = !rows.length || rows.some(r => !r.it), x = group(), n = rows.length;
-      const blocked = !n || loading || autoPending() || rows.some(r => r.edit) || (hasNew && (!x || !posts?.libraryCaptions));
+      const blocked = !n || loading || autoPending() || rows.some(r => r.edit) ||
+        (hasNew && (!x || (!posts?.libraryCaptions && config.captionMode !== "manual")));
       const single = n === 1 && rows[0].it;
       const cannotPlan = blocked || !!groupIssue(host,x,config.ig) || (x?.kind === "stock-hers" && !config.rights) ||
         (single && (rows[0].gone || single.draft.state === "error" ||
@@ -1042,7 +1120,15 @@
     function eligible(r, x) {
       if (!r.it || r.error || r.gone) return r.error || r.job?.error || "Finish uploading this video first.";
       if (r.conflictPlan || r.saveError) return r.saveError || "Reopen the updated video.";
-      if (!complete(r)) return "Write a caption or choose Rewrite.";
+      if (!complete(r)) return r.it.draft.state === "manual" ? "Write the description first." : "Write a caption or choose Rewrite.";
+      const tagged = groupRows(x,config.ig).find(a => tagIssue(hashtags(tagsValue(a))));
+      if (tagged) return "Check the hashtags for @" + tagged.handle + ".";
+      const long = groupRows(x,config.ig).find(a => {
+        const tags = hashtags(tagsValue(a)).text, words = String(r.it.draft.text || "").trim();
+        return tags && [...words].length + (words ? 2 : 0) + [...tags].length > (CAPTION_LIMIT[a.platform] || 2200);
+      });
+      if (long) return "The description and hashtags for @" + long.handle + " are over " + (CAPTION_LIMIT[long.platform] || 2200) +
+        " characters together. Shorten the description or use fewer hashtags.";
       if (r.it.hers && !config.rights) return "Confirm permission for this footage.";
       if (!host.pairs(r.it).some(a => a.key === x.key)) return "Choose a matching account group.";
       if (x.held || x.yt) {
@@ -1081,7 +1167,8 @@
         if (job?.autoBatch !== batch || job.id !== it.id || job.transfer !== it.id || job.sha256 !== it.sha256 ||
             (job.shortSha256 || "") !== (it.shortSha256 || "") || !host.pairs(it).some(pair=>pair.key === request.group) ||
             plan?.version !== 1 || job.planner?.version !== plan.version || plan.time ||
-            Object.entries(plans[i]).some(([key,value]) => plan[key] !== value || job.planner[key] !== value) ||
+            Object.entries(plans[i]).some(([key,value]) => JSON.stringify(plan[key]) !== JSON.stringify(value) ||
+              JSON.stringify(job.planner[key]) !== JSON.stringify(value)) ||
             !original || (job.captionRequest && job.captionRequest !== original) || draft.voice !== plan.voice ||
             draft.undo || (draft.state === "ready" && draft.source !== "codex")) return fail(changed);
         request.items.push({name:it.id,sha256:it.sha256,captionRequest:job.captionRequest || original,version:plan.version});
@@ -1547,7 +1634,8 @@
         config.voice = value;
         rows.forEach(row => {row.voice = value;});
       }
-      if (["up","down","start","auto","slot","pace","voice"].includes(action)) scheduleSave();
+      if (action === "captionmode" && Object.hasOwn(captionModes,value)) config.captionMode = value;
+      if (["up","down","start","auto","slot","pace","voice","captionmode"].includes(action)) scheduleSave();
       draw();
       if (action === "up" || action === "down") document.activeElement?.scrollIntoView?.({block:"nearest"});
       if (action === "pace" && value === "custom") {
@@ -1565,6 +1653,12 @@
         el.closest(".cu-card")?.classList.toggle("selected",el.checked);
         byId("cuActions").innerHTML = actions();
         return;
+      }
+      if (field === "hashtags" && el.dataset.account) {
+        if (busy || working() || intent) return draw();
+        const p = hashtags(el.value);
+        config.hashtags[el.dataset.account] = tagIssue(p) ? el.value : p.text;
+        problem = ""; scheduleSave(); draw(); return;
       }
       if (!field || ["search","title","caption"].includes(field) || busy || working() || intent) return;
       const r = find(el.closest("[data-row]")?.dataset.row);
@@ -1602,6 +1696,7 @@
     root.addEventListener("input", e => {
       const el = e.target, r = find(el.closest("[data-row]")?.dataset.row);
       if (el.dataset.field === "caption" && r?.edit) r.edit.text = el.value;
+      if (el.dataset.field === "hashtags" && el.dataset.account) config.hashtags[el.dataset.account] = el.value;
       if (el.dataset.field === "title" && r) r.title = el.value;
       if (el.dataset.field === "search") { search = el.value; byId("cuList").innerHTML = shelfList(); }
     });
@@ -1656,6 +1751,6 @@
       draw(); pollLater();
     }).catch(handleError);
   }
-  window.HQCalendar = Object.freeze({ open, counts, toolbar, reset, busy:() => !!current,
+  window.HQCalendar = Object.freeze({ open, counts, toolbar, reset, busy:() => !!current, hashtags, sameValue,
     checkSession:() => { if (current && !current.here()) reset(); } });
 }());

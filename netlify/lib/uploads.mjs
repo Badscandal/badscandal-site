@@ -35,6 +35,8 @@ import * as P from "./posts.mjs";
 import * as LA from "./laura.mjs";
 import * as R from "./yt-release.mjs";
 import { pingBot } from "./desk-push.mjs";
+import * as H from "./hashtags.mjs";
+import { stripStock } from "./library-captions.mjs";
 import { SONGS } from "./songs.mjs";
 
 const IE_TZ = "Europe/Dublin";
@@ -227,7 +229,7 @@ export function farmFacts(posts, edit, pageId, names = null) {
     if (!p) continue;
     const when = Number(p.ranAt || p.at || 0);
     apps[pl] = { account: "@" + B.handleOfId(p.account, names),   /* 11 Dec 2026: its current handle */ state: FARM_DONE.includes(p.status) ? "posted" : FARM_OPEN.includes(p.status) ? "waiting" : p.status,
-      ...(when ? { at: dayWords(ieDay(when)) + " " + hm(when) } : {}), ...(p.caption ? { caption: String(p.caption) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
+      ...(when ? { at: dayWords(ieDay(when)) + " " + hm(when) } : {}), ...(p.caption || p.hashtags ? { caption: H.farmCaption({ ...p, platform: pl }, stripStock) } : {}), ...(p.postUrl ? { link: p.postUrl } : {}) };
   }
   if (!Object.keys(apps).length) return null;
   const waiting = Object.entries(apps).filter(([, a]) => a.state === "waiting").map(([pl]) => L(pl));

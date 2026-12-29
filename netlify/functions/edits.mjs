@@ -100,7 +100,7 @@
      Luke:        GET farm/overview · GET farm/account?id= · GET farm/shot/<id> · POST farm/settings {account, warming?,
                   posting?, follow?, engage?, enabled?, page?, phone?} · farm/settings/global {timezone?, windows?} · farm/cancel {item} ·
                   farm/move {item, day[, time] | at} · farm/postnow {item} · farm/retry {item} · farm/markposted {item} · farm/pause|resume {account} · farm/follows/resume {account} · farm/caption {item,
-                  caption} · farm/caption/new {item} · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
+                  caption, hashtags?} · farm/caption/new {item} · farm/hashtags {item, hashtags} (GET farm/hashtags: each account's last set) · farm/autopost {name, page, day?, coverSec?, firstComment?} (Content ›
                   Ready: rings the doorbell)
    Pamba round 2 (8 Dec 2026; contract "§ Pamba round 2"; Luke: "ok build all that now just no the ai avatar or comments"):
      Worker key:  GET farm/profile-photo/<id> (a profile command's picture) · farm/file/story-<file>/part/<i> (a story's file)
@@ -534,6 +534,7 @@ async function route(req, ctx) {
     /* 8 Dec 2026 (YouTube follows the farm): + youtube = Laura's light, health, activity, rows and day notes */
     if (sub === "farm/overview" && req.method === "GET") { const [o, yt] = await Promise.all([F.overview(store(), now), U.youtubeView(store(), now).catch(() => null)]); return json(200, { ...o, youtube: yt, canManageYoutube: me.owner === true, canScheduleOwn: me.scheduleOwn === true }); }
     if (sub === "farm/account" && req.method === "GET") return json(200, await F.account(store(), url.searchParams.get("id"), now));
+    if (sub === "farm/hashtags" && req.method === "GET") return json(200, await F.lastHashtags(store()));
     /* Pamba round 2 (8 Dec 2026): a profile picture as it was uploaded; a story file's pieces and the photo come in big */
     const fp = /^farm\/photo\/(p[a-z0-9]{8,20})$/.exec(sub);
     if (fp && req.method === "GET") {
@@ -575,6 +576,8 @@ async function route(req, ctx) {
       if (sub === "farm/follows/resume") return json(200, await F.followResume(store(), b, now));
       if (sub === "farm/caption") return json(200, await F.editCaption(store(), b, now, me.name));
       if (sub === "farm/caption/new") { const r = await F.newCaption(store(), b, now); ringLater("caption"); return json(200, r); }
+      /* 29 Dec 2026: Luke's hashtags on one scheduled post (the farm types them after the description) */
+      if (sub === "farm/hashtags") return json(200, await F.editHashtags(store(), b, now));
       /* 26 Dec 2026 (Luke: HQ is Farm only; "stop and store everything from the content section"): the Library no longer
          books videos. Uploads are booked in Farm › Calendar; posts already booked carry on. */
       /* 27 Dec 2026: the Calendar's Post now goes through autopost; a video uploaded in New post (own) still goes, as the
