@@ -375,7 +375,7 @@ test("A remaining row shows its own voice, while Add more retains the batch defa
   ui.input("voice","first","v2");
   await ui.click("remove","v1");
   assert.match(ui.content(),/data-do="voice" data-value="first" aria-pressed="true"/);
-  assert.match(ui.content(),/Codex writes as you/);
+  assert.match(ui.content(),/Codex writes the description as you/);
   await ui.choose([clip(3)]);
   await ui.click("plan");
   await ui.wait(()=>ui.html("Actions").includes("Schedule 2 videos"));
@@ -652,7 +652,7 @@ test("After a retry the updated voice is sent, and a login change discards priva
   await ui.wait(()=>ui.html("Notice").includes("0 of 1"));
   await ui.click("voice",null,"first");
   await ui.click("retry","v1");
-  await ui.wait(()=>ui.content().includes("Caption &amp; hashtags"));
+  await ui.wait(()=>ui.content().includes("<b>Description</b>"));
   assert.equal((await ui.posts()).items[0].draft.voice,"first");
   assert.doesNotMatch(ui.html("Notice"),/0 of 1/);
   ui.window.HQ.me = null;

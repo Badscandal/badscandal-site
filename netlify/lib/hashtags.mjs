@@ -59,7 +59,9 @@ export function tagsIn(text) {
 
 /* Codex and Claude write the description only: any hashtag they still add is taken out (the safety net) */
 export function stripHashtags(text) {
-  return String(text || "").replace(/\r\n?/g, "\n").replace(TOKEN, "")
+  /* a removed tag leaves no space before the punctuation that followed it ("wait #film, then" -> "wait, then") */
+  return String(text || "").replace(/\r\n?/g, "\n").replace(/\u0000/g, "").replace(TOKEN, "\u0000")
+    .replace(/[ \t]*\u0000[ \t]*(?=[,.!?;:])/g, "").replace(/\u0000/g, "")
     .split("\n").map((l) => l.replace(/[ \t]{2,}/g, " ").trim()).join("\n")
     .replace(/\n{3,}/g, "\n\n").trim();
 }
