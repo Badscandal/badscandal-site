@@ -535,11 +535,14 @@ export function cleanHandle(v, platform) {
   if (platform === "youtube" ? !YT_HANDLE.test(h) : !HANDLE.test(h)) fail(PLATFORM_LABEL[platform] + " handle: letters, digits, dots" + (platform === "youtube" ? ", hyphens" : "") + " and underscores, 2 to 30 characters (the @ is optional).");
   return h;
 }
-export function handleClash(list, page) {
+/* 29 Dec 2026: names (readHandleNames) = each account's current handle: a page whose account was renamed holds the new
+   @ too (its stored handle still counts), and the refusal says the current names */
+export function handleClash(list, page, names = null) {
   for (const pl of PLATFORMS) {
     if (!page[pl]) continue;
-    const other = list.find((x) => !x.retired && x.id !== page.id && low(x[pl]) === low(page[pl]));
-    if (other) fail("@" + page[pl] + " on " + PLATFORM_LABEL[pl] + " is already " + other.name + ".");
+    const h = low(page[pl]), now = low(shownHandle(page, pl, names));
+    const other = list.find((x) => !x.retired && x.id !== page.id && x[pl] && [low(x[pl]), low(shownHandle(x, pl, names))].some((y) => y === h || y === now));
+    if (other) fail("@" + shownHandle(page, pl, names) + " on " + PLATFORM_LABEL[pl] + " is already " + shownName(other, names) + ".");
   }
 }
 /* POST pages {id?, family, styles?, name, tiktok, instagram, youtube, warming, runBy} -> the page. Every handle may be empty.
@@ -550,7 +553,7 @@ export async function savePage(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
   const id = b.id == null || b.id === "" ? "" : String(b.id);
   if (id && !PAGE_ID.test(id)) fail("That page isn't on HQ any more.", 404, "unknown");
-  const at = iso(now);
+  const at = iso(now), names = await readHandleNames(store);
   let saved = null;
   await mutate(store, PAGES_KEY, [], (doc) => {
     const list = listOf(doc);
@@ -586,7 +589,7 @@ export async function savePage(store, now, body) {
     if (!page.retired) {
       const clash = liveClash(list, page.name, page.id);
       if (clash) fail("There is already a page called " + page.name + ".");
-      handleClash(list, page);
+      handleClash(list, page, names);
     }
     const i = list.findIndex((p) => p.id === page.id);
     if (i >= 0) list[i] = page; else list.push(page);
@@ -599,7 +602,7 @@ export async function savePage(store, now, body) {
    HQ kept for the retired Mac route (studioRoute, studioObservation) and Laura's access in the same write.
    `check(pages, page)` runs inside the write and may refuse. */
 export async function setYoutubePhone(store, now, id, handle, check) {
-  const h = cleanHandle(handle, "youtube");
+  const h = cleanHandle(handle, "youtube"), names = await readHandleNames(store);
   let saved = null;
   await mutate(store, PAGES_KEY, [], async (doc) => {
     const list = listOf(doc), page = list.find((p) => p.id === id && !p.retired);
@@ -608,7 +611,7 @@ export async function setYoutubePhone(store, now, id, handle, check) {
     if (h) {
       const same = youtubeOnPhone(page) && low(page.youtube) === low(h);
       page.youtube = h;
-      handleClash(list, page);
+      handleClash(list, page, names);
       if (!same) page.youtubePhone = { handle: h, since: now };
       delete page.studioRoute;
       delete page.studioObservation;
@@ -625,6 +628,7 @@ export async function retirePage(store, now, body) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.id || "");
   if (typeof b.retired !== "boolean") fail("Retire it or bring it back? (retired: true or false)");
+  const names = b.retired ? null : await readHandleNames(store);
   let saved = null;
   await mutate(store, PAGES_KEY, [], (doc) => {
     const list = listOf(doc);
@@ -632,7 +636,7 @@ export async function retirePage(store, now, body) {
     if (!cur) fail("That page isn't on HQ any more.", 404, "unknown");
     if (!b.retired && cur.retired) {
       if (liveClash(list, cur.name, id)) fail("There is already a page called " + cur.name + ": rename one first.");
-      handleClash(list, cur);
+      handleClash(list, cur, names);
     }
     delete cur.studioObservation;
     cur.retired = b.retired; cur.updatedAt = iso(now);
@@ -976,7 +980,7 @@ const latestCheck = (seen, pageId, pl) => {
   return mine.length ? { day: mine[0].day, match: mine[0].match, bot: mine[0].bot, at: mine[0].at } : null;
 };
 /* pure: GET tracking's answer from the data (the sample uses it too) */
-export function buildTracking({ pages, presets, standing, seen, now, days }) {
+export function buildTracking({ pages, presets, standing, seen, now, days, names = null }) {
   const counts = { downloaded: 0, posted: 0, day: 0, missing: 0, nohandle: 0 };
   /* 7 Dec 2026 (Make rework): a take is named by its group (the page's own group, the row's, else its old preset's) */
   const out = [];
@@ -989,7 +993,7 @@ export function buildTracking({ pages, presets, standing, seen, now, days }) {
       return { ...v, group: g };
     });
     if (page.retired && !items.length) continue;
-    out.push({ ...pageOut(page), retired: !!page.retired, checks: Object.fromEntries(PLATFORMS.map((pl) => [pl, page[pl] ? latestCheck(seen, page.id, pl) : null])), items });
+    out.push({ ...pageOut(page), shown: shownAll(page, names), shownName: shownName(page, names), retired: !!page.retired, checks: Object.fromEntries(PLATFORMS.map((pl) => [pl, page[pl] ? latestCheck(seen, page.id, pl) : null])), items });
   }
   return { now, today: spDay(now), days, pages: out, counts, groups: GROUPS.map((g) => ({ key: g.key, label: g.label })) };
 }
@@ -999,9 +1003,9 @@ export async function trackingView(store, now, daysAsked) {
   const days = daysAsked == null || daysAsked === "" || !Number.isFinite(n) ? 30 : Math.min(60, Math.max(1, Math.round(n)));
   const from = now - days * 86400000;
   const months = monthsBetween(from, now);
-  const [pages, presets, rows, seen] = await Promise.all([readPages(store), readPresets(store), readTaken(store, months), readSeen(store, monthsBetween(from - 86400000, now + 86400000))]);
+  const [pages, presets, rows, seen, names] = await Promise.all([readPages(store), readPresets(store), readTaken(store, months), readSeen(store, monthsBetween(from - 86400000, now + 86400000)), readHandleNames(store)]);
   const standing = await standingRows(store, rows.filter((r) => Number(r.at) >= from && Number(r.at) <= now));
-  return buildTracking({ pages, presets, standing:await timedRows(store, standing), seen, now, days });
+  return buildTracking({ pages, presets, standing:await timedRows(store, standing), seen, now, days, names });
 }
 
 /* ---------- the bots: posting_check and post_seen (Kevin TikTok, Steve Instagram, Nova both) ---------- */
@@ -1114,8 +1118,8 @@ export async function recordSeen(store, now, a) {
   const [pages, handles] = await Promise.all([readPages(store), readHandleNames(store)]);
   const page = findPage(pages, a.page, pl, handles);
   if (!page) refuse(`No page called "${cleanLine(a.page, 40)}" on HQ. Call posting_check for the pages and their ids. ${NOTHING}`, "not_found");
-  if (!page[pl]) refuse(`${page.name} has no ${L} handle on HQ, so there is nothing to check there. ${NOTHING}`);
-  if (warmingOf(page).includes(pl)) refuse(`${L} on ${page.name} is still warming up: nothing to check there yet. ${NOTHING}`);
+  if (!page[pl]) refuse(`${shownName(page, handles)} has no ${L} handle on HQ, so there is nothing to check there. ${NOTHING}`);
+  if (warmingOf(page).includes(pl)) refuse(`${L} on ${shownName(page, handles)} is still warming up: nothing to check there yet. ${NOTHING}`);
   const edit = a.edit == null ? "" : String(a.edit).trim();
   if (match === "exact" && !edit) refuse("match exact needs edit: the edit id posting_check listed that you matched. " + NOTHING);
   if (match !== "exact" && edit) refuse("Leave edit out for match day or none (they are about the page, not one video). " + NOTHING);
@@ -1136,26 +1140,26 @@ export async function recordSeen(store, now, a) {
   let row = null;
   if (edit) {
     row = rows.filter((r) => r.edit === edit).sort((x, y) => Number(y.at) - Number(x.at))[0] || null;
-    if (!row) refuse(`That edit wasn't taken for ${page.name}. Use an edit id posting_check listed under this page. ${NOTHING}`, "not_found");
+    if (!row) refuse(`That edit wasn't taken for ${shownName(page, handles)}. Use an edit id posting_check listed under this page. ${NOTHING}`, "not_found");
     /* review, 5 Dec 2026: a post can't go up before its take (and a day that early sat in a month HQ's held cards never read) */
     const takeDay = spDay(Number(row.at));
     if (match === "exact" && day < takeDay) refuse(`day ${day} is before that edit was taken (${dayWords(takeDay)}): a post can't go up before its take. Give the day the post went up. ${NOTHING}`);
   }
   const rec = { page: page.id, platform: pl, match, edit: match === "exact" ? edit : "", url: match === "none" ? "" : url, day, bot: a.bot, at: now, note };
   const kept = await writeSeen(store, rec);
-  const out = { saved: !kept, page: page.id, name: page.name, platform: pl, match, day };
+  const out = { saved: !kept, page: page.id, name: shownName(page, handles), platform: pl, match, day };
   if (edit) out.edit = edit;
   if (rec.url) out.url = rec.url;
   if (kept) {
     out.kept = "day";
-    out.status = `A match day is already recorded for ${page.name} on ${L} that day, so it stays (none never replaces day).`;
+    out.status = `A match day is already recorded for ${shownName(page, handles)} on ${L} that day, so it stays (none never replaces day).`;
   } else if (match === "exact") out.status = PLATFORM_WORDS.posted(L);
   else if (match === "day") {
     const seenNow = await readSeen(store, monthsBetween(from, now + 86400000));
     const mine = seenNow.filter((s) => s.page === page.id && s.platform === pl);
     const open = rows.filter((r) => !exactFor(r, mine, pl) && dayFor(r, mine, pl)).length;
     out.status = `${open} open edit${open === 1 ? "" : "s"} on this page now read: page posted that day, video not matched`;
-  } else out.status = `Recorded: ${page.name} posted nothing on ${L} on ${dayWords(day)}.`;
+  } else out.status = `Recorded: ${shownName(page, handles)} posted nothing on ${L} on ${dayWords(day)}.`;
   out.shown_on = "badscandal.com/hq, Social Farm › Post"; /* 6 Dec 2026 (UI overhaul): Posted is part of Post */
   out.note = "HQ only records what you saw. Never post, like, follow, comment or message.";
   return out;
@@ -1173,7 +1177,7 @@ export function redFrom(view) {
       for (const pl of PLATFORMS) {
         const p = it.platforms && it.platforms[pl];
         if (!p || p.state !== "missing") continue;
-        out.push({ key: it.edit + "@" + Number(it.at) + ":" + pl, edit: it.edit, at: Number(it.at), platform: pl, label: PLATFORM_LABEL[pl], title: it.title || "An edit", pageName: page.name, by: it.by || "" });
+        out.push({ key: it.edit + "@" + Number(it.at) + ":" + pl, edit: it.edit, at: Number(it.at), platform: pl, label: PLATFORM_LABEL[pl], title: it.title || "An edit", pageName: page.shownName || page.name, by: it.by || "" });
       }
     }
   }

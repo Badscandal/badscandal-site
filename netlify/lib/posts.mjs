@@ -919,14 +919,14 @@ export async function take(store, body, now, titles = {}, opts = {}) {
     gotPreset = { id: preset ? preset.id : "", name: group === B.OWN_GROUP ? B.ownLabelOf(cur, pages) : groupLabel(group), family: group };
     cur.state = "taken";
     /* 5 Dec 2026: the platforms this take waits for, as they are now (a platform still warming up is not one of them) */
-    cur.taken = { page: page.id, pageName: page.name, family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || (pl === "youtube" && !phoneYt) || only.includes(pl)) };
+    cur.taken = { page: page.id, pageName: B.shownName(page, names), family: group, by, at, platforms: B.livePlatforms(page).filter((pl) => !only || (pl === "youtube" && !phoneYt) || only.includes(pl)) };
     if (opts.onReserve) {
       cur.taken.reservation = randomUUID();
       opts.onReserve({ ...cur.taken });
     }
     return { value: cur };
   });
-  const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: page.name, by, at, platforms: rec.taken.platforms,
+  const row = { edit: name, presetId: gotPreset.id, presetName: gotPreset.name, family: gotPreset.family, page: page.id, pageName: B.shownName(page, names), by, at, platforms: rec.taken.platforms,
     song: rec.song || "", title: rec.title || titles[rec.song] || rec.song || "", film: rec.film || "", scene: String((d && d.scene) || ""), line: lineNow(rec.line),
     caption: String((d && d.caption) || ""), seconds: d && Number.isFinite(d.duration) ? d.duration : null, back: null };
   try {

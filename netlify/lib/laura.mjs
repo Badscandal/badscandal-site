@@ -85,7 +85,7 @@ export async function youtubeHealth(store, now, a) {
   if (!HEALTH_STATES.includes(state)) refuse("state: ok (nothing wrong), warning (something to watch: a dip, a limited video, a notice) or problem (a strike, a restriction, a video taken down, lost monetisation). " + NOTHING_SAVED);
   const names = await B.readHandleNames(store), page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim(), names), yt = page ? B.shownHandle(page, "youtube", names) : "";
   if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. upload_queue lists them with their ids. ${NOTHING_SAVED}`, "not_found");
-  if (!page.youtube) refuse(page.name + " has no YouTube channel on HQ yet, so there is no health to record. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
+  if (!page.youtube) refuse(B.shownName(page, names) + " has no YouTube channel on HQ yet, so there is no health to record. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
   const subscribers = count(a.subscribers, "subscribers"), views48h = count(a.views_48h, "views_48h");
   const note = cleanLine(a.note, 200);
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
@@ -109,7 +109,7 @@ export async function youtubeStats(store, now, a) {
   whoOk(a.bot);
   const names = await B.readHandleNames(store), page = findPage(await B.readPages(store), String(a.page == null ? "" : a.page).trim(), names), yt = page ? B.shownHandle(page, "youtube", names) : "";
   if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. upload_queue lists them with their ids. ${NOTHING_SAVED}`, "not_found");
-  if (!page.youtube) refuse(page.name + " has no YouTube channel on HQ yet, so there are no numbers to log. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
+  if (!page.youtube) refuse(B.shownName(page, names) + " has no YouTube channel on HQ yet, so there are no numbers to log. Report it with report_issue type no_channel instead. " + NOTHING_SAVED);
   const views = count(a.views, "views"), subscribers = count(a.subscribers, "subscribers"), videos = count(a.videos, "videos");
   if (views == null) refuse("views: the channel's total views, a whole number as YouTube Studio shows it (Analytics › Overview, lifetime). Never an estimate. " + NOTHING_SAVED);
   if (subscribers == null) refuse("subscribers: the channel's subscribers, a whole number as YouTube Studio shows it. Never an estimate. " + NOTHING_SAVED);
@@ -135,9 +135,10 @@ export async function scheduleNote(store, now, a) {
   const note = cleanLine(a.note, 300);
   if (!note) refuse("note: one or two lines saying what you did that day (e.g. \"Uploaded the Touch Me edit to @x at 14:05, public now\"). " + NOTHING_SAVED);
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
-  let page = null;
+  let page = null, names = null;
   if (a.page != null && a.page !== "") {
-    page = findPage(await B.readPages(store), String(a.page).trim(), await B.readHandleNames(store));
+    names = await B.readHandleNames(store);
+    page = findPage(await B.readPages(store), String(a.page).trim(), names);
     if (!page) refuse(`No niche called "${cleanLine(a.page, 40)}" on HQ. Leave page out, or use an id from upload_queue. ${NOTHING_SAVED}`, "not_found");
   }
   const edit = a.edit == null || a.edit === "" ? "" : String(a.edit).trim();
@@ -145,7 +146,7 @@ export async function scheduleNote(store, now, a) {
   const row = { id: newId("n", now), day, note, by: a.bot, at: now, ...(page ? { page: page.id } : {}), ...(edit ? { edit } : {}) };
   await mutate(store, NOTES_KEY, { items: [] }, (doc) => ({ replace: { items: items(doc).concat(row).slice(-NOTES_MAX) } }));
   await logLaura(store, now, { page: page ? page.id : "", kind: "note", edit, by: a.bot, text: (day === today ? "" : "Note for " + day + ": ") + note });
-  return { saved: true, id: row.id, day, ...(page ? { page: page.id, name: page.name } : {}), ...(edit ? { edit } : {}),
+  return { saved: true, id: row.id, day, ...(page ? { page: page.id, name: B.shownName(page, names) } : {}), ...(edit ? { edit } : {}),
     status: "Noted on " + day + " in the Schedule. Luke sees it when he opens that day.", shown_on: "badscandal.com/hq, Accounts › Schedule (Day view)" };
 }
 

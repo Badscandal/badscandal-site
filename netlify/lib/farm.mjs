@@ -1128,7 +1128,9 @@ export async function setYoutube(store, body, now, rand = Math.random) {
   if (typed.length < 3) fail("Type the channel's @handle.");
   /* 29 Dec 2026: the channel's current @ (a renamed channel) is the same channel: its id, and the handle the page holds
      it under, stay the ones it was added with */
-  const known = all.settings.accounts.find((a) => a.platform === "youtube" && (a.id === idOf("youtube", typed) || handleOf(a.handle) === handleOf(typed)));
+  const yts = all.settings.accounts.filter((a) => a.platform === "youtube");
+  /* the channel whose @ is that now first, then the one added under it (one channel's current @ may be another's old one) */
+  const known = yts.find((a) => handleOf(a.handle) === handleOf(typed)) || yts.find((a) => a.id === idOf("youtube", typed));
   const id = known ? known.id : idOf("youtube", typed), handle = known ? id.slice("youtube:".length) : typed;
   if (blocked(id)) fail(accLabel(id) + " is never run on a phone.", 403, "blocked");
   if (!(all.state.phones || []).some((p) => p.udid === phone)) fail("Pick one of the farm's phones.");
@@ -2336,12 +2338,12 @@ function calendarBuild(ctx,b,now,posts){
     plan.changes.push({...label(p),kind:was?"move":"new",from:was?when(was):null,to:when(p)});
     const owner=records.get(p.edit)?.taken?.page||accounts?.[0]?.page;
     if(p.page===owner&&required(p).includes("youtube")&&!B.youtubeOnPhone(pageOf(p))&&!plan.youtube.some(x=>x.edit===p.edit))
-      plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
+      plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,shown:B.shownHandle(pageOf(p),"youtube",names),follows:p.day});
   }
   if(options.pair?.handle&&!options.pair.phone&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
     return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
   /* 26 Dec 2026: a channel not on a phone holds its Short until it is (TikTok and Instagram go out as usual) */
-  for(const y of plan.youtube)plan.warnings.push("YouTube @"+y.handle+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts).");
+  for(const y of plan.youtube)plan.warnings.push("YouTube @"+(y.shown||y.handle)+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts).");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
@@ -2509,7 +2511,7 @@ export async function waitingCaptions(store, now, max = 10) {
   const items = list(await store.get(POSTS, { type: "json" }).catch(() => null));
   const want = items.filter((p) => p.status === "needs_caption" && !p.nowPending && !(p.captionErrorAt && now - p.captionErrorAt < CAPTION_RETRY_MS)).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, max);
   if (!want.length) return [];
-  const pages = await B.readPages(store);
+  const [pages, hn] = await Promise.all([B.readPages(store), B.readHandleNames(store)]);
   const out = [];
   for (const p of want) {
     const [rec, d] = await Promise.all([store.get("post/" + p.edit + ".json", { type: "json" }).catch(() => null), store.get("decision/" + p.edit + ".json", { type: "json" }).catch(() => null)]);
@@ -2517,7 +2519,7 @@ export async function waitingCaptions(store, now, max = 10) {
     const avoid = items.filter((x) => x.account === p.account && x.caption && x.id !== p.id).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 10).map((x) => x.caption);
     out.push({ item: p.id, platform: p.platform, account: p.account, edit: p.edit,
       recipe: { song: (rec && rec.song) || "", film: (rec && rec.film) || "", style: (rec && (rec.group || rec.line)) || "", vibe: (rec && rec.tone) || (d && d.vibe) || "", lang: (d && d.lang) || (rec && rec.lang) || "" },
-      niche: pg ? pg.name : "", avoid });
+      niche: pg ? B.shownName(pg, hn) : "", avoid });
   }
   return out;
 }

@@ -146,3 +146,79 @@ test("a search by the new handle finds the account (the old one still works quie
   assert.equal(AC.holderOf(pages, "youtube", "movieeditguru", names).id, "pgmovies01");
   assert.equal(AC.holderOf(pages, "youtube", "movieeditsguru", names).id, "pgmovies01");
 });
+
+/* 29 Dec 2026 (review): what the bots are told, the issues they open, the posted-check view and the caption jobs name a
+   niche as it is shown now: a niche stored as "@cozyscandal" says @herselfjournal everywhere */
+test("bot answers, issues, the posted check and caption jobs name the niche with its current @", async () => {
+  const s = await fixture();
+  await F.sync(s, { phones, accounts: todays() }, NOW);
+  const r = await U.reportIssue(s, NOW, { bot: "Nova", platform: "tiktok", page: "@herselfjournal", type: "captcha", note: "Made up note" });
+  assert.equal(r.name, "@herselfjournal");
+  assert.doesNotMatch(r.status, OLD);
+  const again = await U.reportIssue(s, NOW + 60000, { bot: "Nova", platform: "tiktok", page: "pgjournal1", type: "captcha", note: "Made up note" });
+  assert.equal(again.again, true);
+  const stored = await s.get(U.ISSUES_KEY, { type: "json" });
+  assert.doesNotMatch(JSON.stringify(stored), OLD, "the issue keeps the niche's current name");
+  const seen = await B.recordSeen(s, NOW, { bot: "Kevin", platform: "tiktok", page: "pgjournal1", match: "none" });
+  assert.equal(seen.name, "@herselfjournal");
+  assert.doesNotMatch(String(seen.status), OLD);
+  const v = await B.trackingView(s, NOW);
+  const pj = v.pages.find((p) => p.id === "pgjournal1"), pm = v.pages.find((p) => p.id === "pgmovies01");
+  assert.equal(pj.shownName, "@herselfjournal");
+  assert.deepEqual({ ...pm.shown }, { tiktok: NEW, instagram: NEW, youtube: NEW });
+  assert.ok(B.redFrom({ pages: [{ ...pj, items: [{ edit: EDIT, at: NOW, postState: "taken", platforms: { tiktok: { state: "missing" } } }] }] })
+    .every((x) => x.pageName === "@herselfjournal"), "the red notice names the niche as it is shown");
+  /* the Mac's caption jobs: the niche as it is shown */
+  const posts = await s.get(F.POSTS, { type: "json" });
+  posts.items.push({ id: "s200tt", account: HJ, platform: "tiktok", page: "pgjournal1", edit: EDIT, createdAt: NOW, at: NOW + 5 * H, status: "needs_caption" });
+  await s.setJSON(F.POSTS, posts);
+  const jobs = await F.waitingCaptions(s, NOW);
+  assert.equal(jobs.find((j) => j.item === "s200tt").niche, "@herselfjournal");
+});
+
+test("a page can't be given another page's renamed @, and the refusal names the current @ and niche", async () => {
+  const s = await fixture();
+  await F.sync(s, { phones, accounts: todays() }, NOW);
+  const clash = (e) => /@movieeditguru on YouTube is already Movie edits/.test(e.message) && !OLD.test(e.message);
+  await assert.rejects(B.setYoutubePhone(s, NOW, "pganime001", "movieeditguru"), clash);
+  await assert.rejects(B.savePage(s, NOW, { id: "pganime001", youtube: "@movieeditguru" }), clash);
+  await assert.rejects(B.savePage(s, NOW, { id: "pganime001", tiktok: "movieeditguru" }), (e) => /@movieeditguru on TikTok is already Movie edits/.test(e.message));
+  /* the renamed page itself saves as before */
+  assert.equal((await B.savePage(s, NOW, { id: "pgmovies01", name: "Movie edits" })).youtube, "movieeditsguru");
+});
+
+test("putting a channel on a phone by its current @ picks that channel, even when another channel was added under that @", async () => {
+  const s = await fixture();
+  await F.sync(s, { phones, accounts: todays() }, NOW);
+  /* a made-up channel whose id is the movie edits channel's new @ (it was renamed away from it), listed first */
+  const doc = await s.get(F.SETTINGS, { type: "json" });
+  doc.accounts.unshift({ ...acc("youtube:movieeditguru", "pganime001", PHONE_B, "other-made-up"), enabled: false });
+  await s.setJSON(F.SETTINGS, doc);
+  const r = await F.setYoutube(s, { page: "pgmovies01", handle: "@movieeditguru", phone: PHONE }, NOW + H, rand);
+  assert.equal(r.account.id, YT);
+  assert.equal(r.page.youtube, "movieeditsguru");
+  const yts = (await F.readSettings(s)).accounts.filter((x) => x.platform === "youtube").map((x) => [x.id, x.handle, x.enabled]);
+  assert.deepEqual(yts, [["youtube:movieeditguru", "other-made-up", false], [YT, NEW, true]]);
+});
+
+test("a username changed through HQ's profile edit (applyActivity) shows the same way, and the channel keeps running", async () => {
+  const s = await fixture();
+  await F.sync(s, { phones, accounts: [row(TT, PHONE), row(IG, PHONE), row(YT, PHONE), row(HJ, PHONE), row(AN, PHONE_B)],
+    activity: [{ id: "actrename01", account: YT, at: NOW - 30 * 60000, kind: "profile", status: "completed", text: "Done.",
+      fields: { username: { status: "applied", before: "movieeditsguru", after: "movieeditguru" } }, shots: [] }] }, NOW);
+  assert.equal((await handles(s))[YT], NEW);
+  const o = await F.overview(s, NOW);
+  assert.equal(o.accounts.find((a) => a.id === YT).label, "@movieeditguru (YouTube)");
+  const out = await F.sync(s, { phones, accounts: [row(YT, PHONE)] }, NOW + H + 30 * 60000);
+  assert.ok(out.posts.some((p) => p.item === "s100yt" && p.account === YT), "the phone is still handed the Short");
+});
+
+test("a sync that only renames a blocked account writes nothing (settings never hold a blocked id)", async () => {
+  const s = await fixture();
+  let writes = 0;
+  const set = s.setJSON.bind(s);
+  s.setJSON = (k, ...r) => { if (k === F.SETTINGS) writes++; return set(k, ...r); };
+  assert.deepEqual(await F.applyRenames(s, [row("tiktok:badscandalfanedits", PHONE, ren("badscandalfanedits", "fresh.name")),
+    row("tiktok:badscandal", PHONE, ren("badscandal", "fresh.name"))]), []);
+  assert.equal(writes, 0);
+});
