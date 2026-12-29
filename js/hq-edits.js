@@ -1699,7 +1699,7 @@
   var MISS_WORD = { tiktok: "add the TikTok account", instagram: "add the Instagram account", youtube: "add the YouTube channel" };
   /* 25 Dec 2026 (Luke: "set the niche to its name, the not set yet doesn't need to be there, it is set"): a niche that
      posts no HQ video type yet but was given its own name (not just an @handle) is shown by that name */
-  function ownNiche(p) { var n = p && p.notSet && typeof p.name === "string" ? p.name.trim() : ""; return n && n.charAt(0) !== "@" ? n : ""; }
+  function ownNiche(p) { var n = p && p.notSet && typeof (p.shownName || p.name) === "string" ? (p.shownName || p.name).trim() : ""; return n && n.charAt(0) !== "@" ? n : ""; }   /* 29 Dec 2026: the name with the current @ */
   function postsWord(p) { if (ownNiche(p)) return ownNiche(p); if (p && p.notSet) return NOTSET_WORD; return stylesOfPg(p).map(famWord).filter(Boolean).join(", ") || "What it posts isn't set"; }
   // 19 Dec: stock and personal footage are two sources for the same destination.
   function journalGroup(p) { return !!p && p.herPhotos === true && stylesOfPg(p).indexOf("stock") >= 0; }
@@ -2837,24 +2837,24 @@
         // Pin the entire selected group across draft processing, refreshes and retries.
         var key=[k.key,a.set,a.id,phone ? "phone" : "held",a.page.youtube,phone ? (ytOn ? yt.id : "later") : "",grouped ? (ig && ig.id || "missing") : ""].join("|");
         out.push({key:key,kind:k.key,label:journal?"Herself Journal":k.label,tt:a,ig:ig,
-          grouped:grouped,available:!issue,issue:issue,warm:warm,phone:phone,held:held,yt:ytOn ? yt : null,
+          grouped:grouped,available:!issue,issue:issue,warm:warm,phone:phone,held:held,yt:ytOn ? yt : null,ytShown:hOf(a.page,"youtube"),
           pair:phone ? {page:a.set,source:a.id,handle:a.page.youtube,phone:true} : {page:a.set,source:a.id,handle:a.page.youtube}});
       });
     });
     return out;
   }
-  function heldWords(x) { return "YouTube @"+x.pair.handle+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts)."; }
+  function heldWords(x) { return "YouTube @"+(x.ytShown||x.pair.handle)+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts)."; }
   function plannerRoute(x,includeIg,off) {
     if(!x)return "";
     if(x.phone)return '<div class="pw-route pw-group"><div><b>TikTok</b> @'+esc(x.tt.handle)+'</div>'+
       (x.grouped?'<div><b>Instagram</b> '+(x.ig?'@'+esc(x.ig.handle):'Unavailable')+'</div>':"")+
-      (x.yt?'<div><b>YouTube</b> @'+esc(x.pair.handle)+'</div>':"")+
-      '<span>All on the phone, at least 30 minutes apart, TikTok first.'+(x.yt?"":" YouTube @"+esc(x.pair.handle)+" isn't posting yet, so this video won't go there.")+'</span></div>'+
+      (x.yt?'<div><b>YouTube</b> @'+esc(x.ytShown||x.pair.handle)+'</div>':"")+
+      '<span>All on the phone, at least 30 minutes apart, TikTok first.'+(x.yt?"":" YouTube @"+esc(x.ytShown||x.pair.handle)+" isn't posting yet, so this video won't go there.")+'</span></div>'+
       (!x.grouped&&x.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(includeIg?" checked":"")+off+'> Include Instagram @'+esc(x.ig.handle)+' on phone</label>':"");
     if(x.grouped)return '<div class="pw-route pw-group">'+
       '<div><b>TikTok</b> @'+esc(x.tt.handle)+'</div>'+
       '<div><b>Instagram</b> '+(x.ig?'@'+esc(x.ig.handle):'Unavailable')+'</div>'+
-      '<div><b>YouTube</b> @'+esc(x.pair.handle)+' · needs a phone</div>'+
+      '<div><b>YouTube</b> @'+esc(x.ytShown||x.pair.handle)+' · needs a phone</div>'+
       '<span>TikTok first, then Instagram on the phone. '+esc(heldWords(x))+'</span></div>';
     return '<div class="pw-route"><b>TikTok</b> @'+esc(x.tt.handle)+'<span>'+esc(heldWords(x))+'</span></div>'+
       (x.ig?'<label class="pw-ig"><input type="checkbox" data-pw-input="ig"'+(includeIg?" checked":"")+off+'> Include Instagram @'+esc(x.ig.handle)+' on phone</label>':"");
@@ -3232,7 +3232,7 @@
     // Display each unique group once. Retain the channel name when two groups share a label.
     function groupLabel(x){
       var unique=x.grouped && !pairs.some(function(y){return y!==x && y.label===x.label;});
-      return x.label+(unique?"":" · @"+x.pair.handle)+(x.issue?" · "+x.issue:"");
+      return x.label+(unique?"":" · @"+(x.ytShown||x.pair.handle))+(x.issue?" · "+x.issue:"");
     }
     var active=picked && picked.available;
     checkSlots(c,active ? picked : null);
@@ -3789,7 +3789,8 @@
     modal.setAttribute("aria-describedby", "now-details");
     var linked = targets.filter(function (a) { return a.youtube; })[0], detail = "";
     if (linked) {
-      var channel = "YouTube @" + linked.youtube.replace(/^@/, "");
+      var lpg = ((state.posts && state.posts.pages) || []).filter(function (x) { return x.id === linked.page; })[0];
+      var channel = "YouTube @" + ((lpg && hOf(lpg, "youtube")) || linked.youtube.replace(/^@/, ""));   /* 29 Dec 2026: its current @ */
       detail = linked.shortMode === "warming" ? channel + " is on hold while it warms up." : channel + " isn't on a phone yet: its Short waits until it is.";
     }
     modal.innerHTML = '<h2 id="now-title">Post now?</h2><p class="now-video">' + esc(title || "Selected video") + '</p>' +

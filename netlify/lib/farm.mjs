@@ -443,7 +443,18 @@ function cleanAccState(a, now) {
     ...(T.cleanTotals(a.totals, now) ? { totals: T.cleanTotals(a.totals, now) } : {}),
     /* 28 Dec 2026 (Luke: a Resume follows button): the farm's own follow stop, null when follows aren't stopped. An
        older farm-link doesn't send it: nothing is stored then */
-    ...("followStopped" in a ? { followStopped: cleanFollowStop(a.followStopped, now) } : {}) };
+    ...("followStopped" in a ? { followStopped: cleanFollowStop(a.followStopped, now) } : {}),
+    /* 29 Dec 2026 (Luke: "the old names to be fixed"): a username changed on the phone (accounts[].renamed, see applyRenames) */
+    ...(cleanRenamed(a.id, a.renamed, now) ? { renamed: cleanRenamed(a.id, a.renamed, now) } : {}) };
+}
+/* {from, to, at?}: two different valid usernames for the account's app (YouTube handles may have hyphens), else null */
+export function cleanRenamed(id, v, now) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const pl = String(id || "").split(":")[0], re = pl === "youtube" ? /^[a-z0-9._-]{2,30}$/ : /^[a-z0-9._]{2,30}$/;
+  const from = handleOf(v.from), to = handleOf(v.to);
+  if (!re.test(from) || !re.test(to) || from === to) return null;
+  const at = ms(v.at, now);
+  return { from, to, ...(at && at <= now + 60000 ? { at } : {}) };
 }
 /* {reason (≤300), at (ms)|null} or null */
 export function cleanFollowStop(v, now) {
@@ -618,6 +629,9 @@ export async function sync(store, body, now) {
     st.log = log.concat(Array.isArray(st.log) ? st.log : []).filter((l) => l.at > now - 7 * 86400000).slice(0, 100);
     return { replace: st };
   });
+
+  /* 1a. 29 Dec 2026: usernames changed on the phone (outside HQ) become the accounts' handles */
+  if (accs.some((a) => a.renamed)) await applyRenames(store, accs).catch(() => {});
 
   /* 1b. 9 Dec 2026: each account's totals, one row per Irish day (farm/totals.json, totals.mjs) */
   const reads = accs.filter((a) => a.totals).map((a) => ({ account: a.id, totals: a.totals, by: "phone" }));
@@ -1050,7 +1064,7 @@ export async function account(store, id, now) {
 export async function saveSettings(store, body, now, rand = Math.random) {
   const b = body && typeof body === "object" ? body : {};
   const id = String(b.account || "").toLowerCase().replace("@", "");
-  if (!ID_RE.test(id)) fail("Which account? Like tiktok:good_scandal.");
+  if (!ID_RE.test(id)) fail("Which account? Like tiktok:yourhandle.");
   if (blocked(id)) fail(accLabel(id) + " is never run by the farm.", 403, "blocked");
   const out = await changeSettings(store, (doc, pages) => {
     let a = doc.accounts.find((x) => x.id === id);
@@ -1079,7 +1093,10 @@ export async function saveSettings(store, body, now, rand = Math.random) {
   return { ok: true, account: out, at: now, ...(b.posting ? { replanned } : {}) };
 }
 /* a YouTube account posts from a phone only while its page says so; the other apps always do */
-const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page) && handleOf(page.youtube) === handleOf(a.handle));
+/* 29 Dec 2026: the channel is known by its id (the handle the page holds it under); a renamed channel (its handle is the
+   new username, the page and the id keep the one it was added with) still runs here and keeps its booked Shorts */
+const sameChannel = (a, page) => !!(page && page.youtube) && (a.id === idOf("youtube", page.youtube) || handleOf(page.youtube) === handleOf(a.handle));
+const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page) && sameChannel(a, page));
 /* this edit's YouTube Short is a phone post: its channel is on a phone (26 Dec 2026: one taken before the channel went to
    the phone too; its held Short was booked on the phone then, releaseHeld) */
 const phoneShort = (page) => B.youtubeOnPhone(page);
@@ -1107,9 +1124,14 @@ export async function setYoutube(store, body, now, rand = Math.random) {
     await changeSettings(store, (doc) => { const a = doc.accounts.find((x) => x.id === was); if (a) a.enabled = false; });
     return { ok: true, page: B.pageOut(await B.setYoutubePhone(store, now, page.id, "")) };
   }
-  const phone = str(b.phone, 60), handle = B.cleanHandle(b.handle, "youtube");
-  if (handle.length < 3) fail("Type the channel's @handle.");
-  const id = idOf("youtube", handle);
+  const phone = str(b.phone, 60), typed = B.cleanHandle(b.handle, "youtube");
+  if (typed.length < 3) fail("Type the channel's @handle.");
+  /* 29 Dec 2026: the channel's current @ (a renamed channel) is the same channel: its id, and the handle the page holds
+     it under, stay the ones it was added with */
+  const yts = all.settings.accounts.filter((a) => a.platform === "youtube");
+  /* the channel whose @ is that now first, then the one added under it (one channel's current @ may be another's old one) */
+  const known = yts.find((a) => handleOf(a.handle) === handleOf(typed)) || yts.find((a) => a.id === idOf("youtube", typed));
+  const id = known ? known.id : idOf("youtube", typed), handle = known ? id.slice("youtube:".length) : typed;
   if (blocked(id)) fail(accLabel(id) + " is never run on a phone.", 403, "blocked");
   if (!(all.state.phones || []).some((p) => p.udid === phone)) fail("Pick one of the farm's phones.");
   oneChannel(all.settings.accounts.filter((a) => a.id !== was), id, phone);
@@ -1119,7 +1141,7 @@ export async function setYoutube(store, body, now, rand = Math.random) {
     if (was && was !== id) { const old = doc.accounts.find((x) => x.id === was); if (old) old.enabled = false; }
     let a = doc.accounts.find((x) => x.id === id);
     if (!a) {
-      a = newAccount("youtube", handle, page.id);
+      a = newAccount("youtube", typed, page.id);
       /* the same searches and pace as the page's TikTok, so the three post the same videos at the same rate */
       const tt = doc.accounts.find((x) => x.page === page.id && x.platform === "tiktok" && x.enabled);
       if (tt) { a.warming = cleanWarming({ searchOn: tt.warming.searchOn, searchTerms: tt.warming.searchTerms }, a.warming); a.posting = cleanPosting(tt.posting, a.posting); }
@@ -2316,12 +2338,12 @@ function calendarBuild(ctx,b,now,posts){
     plan.changes.push({...label(p),kind:was?"move":"new",from:was?when(was):null,to:when(p)});
     const owner=records.get(p.edit)?.taken?.page||accounts?.[0]?.page;
     if(p.page===owner&&required(p).includes("youtube")&&!B.youtubeOnPhone(pageOf(p))&&!plan.youtube.some(x=>x.edit===p.edit))
-      plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,follows:p.day});
+      plan.youtube.push({edit:p.edit,title:title(p.edit),handle:pageOf(p).youtube,shown:B.shownHandle(pageOf(p),"youtube",names),follows:p.day});
   }
   if(options.pair?.handle&&!options.pair.phone&&!plan.youtube.some(x=>x.edit===edit&&x.handle===options.pair.handle))
     return reject("pair","The YouTube destination changed. Check this pair before scheduling.");
   /* 26 Dec 2026: a channel not on a phone holds its Short until it is (TikTok and Instagram go out as usual) */
-  for(const y of plan.youtube)plan.warnings.push("YouTube @"+y.handle+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts).");
+  for(const y of plan.youtube)plan.warnings.push("YouTube @"+(y.shown||y.handle)+" isn't on a phone yet: its Short waits until you add the channel to a phone (Accounts).");
   if(changed.some(p=>!p.caption))plan.warnings.push("A caption is still needed before the phone can post.");
   plan.summary=multi?"Move "+dates.size+" videos and keep their linked accounts together?":old?"Move both videos and keep their linked accounts together?":(adding?"Schedule ":"Move ")+title(edit)+" on "+day+"?";
   plan.ok=true;
@@ -2489,7 +2511,7 @@ export async function waitingCaptions(store, now, max = 10) {
   const items = list(await store.get(POSTS, { type: "json" }).catch(() => null));
   const want = items.filter((p) => p.status === "needs_caption" && !p.nowPending && !(p.captionErrorAt && now - p.captionErrorAt < CAPTION_RETRY_MS)).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, max);
   if (!want.length) return [];
-  const pages = await B.readPages(store);
+  const [pages, hn] = await Promise.all([B.readPages(store), B.readHandleNames(store)]);
   const out = [];
   for (const p of want) {
     const [rec, d] = await Promise.all([store.get("post/" + p.edit + ".json", { type: "json" }).catch(() => null), store.get("decision/" + p.edit + ".json", { type: "json" }).catch(() => null)]);
@@ -2497,7 +2519,7 @@ export async function waitingCaptions(store, now, max = 10) {
     const avoid = items.filter((x) => x.account === p.account && x.caption && x.id !== p.id).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 10).map((x) => x.caption);
     out.push({ item: p.id, platform: p.platform, account: p.account, edit: p.edit,
       recipe: { song: (rec && rec.song) || "", film: (rec && rec.film) || "", style: (rec && (rec.group || rec.line)) || "", vibe: (rec && rec.tone) || (d && d.vibe) || "", lang: (d && d.lang) || (rec && rec.lang) || "" },
-      niche: pg ? pg.name : "", avoid });
+      niche: pg ? B.shownName(pg, hn) : "", avoid });
   }
   return out;
 }
@@ -2877,6 +2899,31 @@ export async function storyCreate(store, body, now, by, rand) {
     chunks: rec.chunks, seconds: rec.seconds || 0, at, status: "scheduled", createdAt: now, by: by || "" };
   await mutate(store, STORIES, { items: [] }, (doc) => ({ replace: { items: list(doc).concat([item]).slice(-300) } }));
   return { ok: true, item };
+}
+
+/* 29 Dec 2026 (Luke renamed @good_scandal, @badscandalfans and movieeditsguru to @movieeditguru on the phone itself):
+   farm-link's sync says renamed {from, to} for an account; HQ's handle follows it ONCE, the same effect as an applied
+   username change (applyActivity). The id stays (it keys posts, history and settings). Only while the stored handle is
+   still `from` (so a sync repeating it changes nothing, and a later rename made in HQ wins); never a blocked account or a
+   blocked new handle; never a handle another account on the same app already has. -> the ids changed */
+export async function applyRenames(store, accs) {
+  const want = (accs || []).filter((a) => a && a.renamed && !blocked(a.id));
+  if (!want.length) return [];
+  /* every sync repeats the record: the settings are written only when one still applies */
+  const cur = await readSettings(store, true);
+  if (!want.some((r) => cur.accounts.some((a) => a.id === r.id && handleOf(a.handle) === r.renamed.from))) return [];
+  const changed = [];
+  await changeSettings(store, (doc) => {
+    changed.length = 0;
+    for (const r of want) {
+      const a = doc.accounts.find((x) => x.id === r.id), { from, to } = r.renamed;
+      if (!a || handleOf(a.handle) !== from || blocked(idOf(a.platform, to))) continue;
+      if (doc.accounts.some((x) => x !== a && x.platform === a.platform && handleOf(x.handle) === to)) continue;
+      a.handle = to;
+      changed.push(a.id);
+    }
+  });
+  return changed;
 }
 
 /* ---- what the phone's new activity means for HQ's records ---- */

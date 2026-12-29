@@ -328,12 +328,13 @@ export async function postComplete(store, now, a) {
   const pages = await B.readPages(store);
   const page = pages.find((p) => p.id === rec.taken.page);
   if (!page) refuse("Its accounts aren't on HQ any more. Tell Nova. " + NOTHING_SAVED, "not_found");
-  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, await B.readHandleNames(store))) refuse("That edit went out for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  const names = await B.readHandleNames(store), shown = B.shownName(page, names);   /* 29 Dec 2026: the niche with its current @ */
+  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, names)) refuse("That edit went out for " + shown + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
   const note = cleanLine(a.note, 300);
   if (secretIn(note)) refuse(`That looks like ${secretIn(note)}. Never write passwords, codes or keys here. ${NOTHING_SAVED}`, "secret");
   const from = Math.min(now - B.CHECK_DAYS * 86400000, Number(rec.taken.at) || now);
   const [seen, farmPosts, upRows, issues] = await Promise.all([B.readSeen(store, B.monthsBetween(from - 86400000, now + 86400000)), readFarmPosts(store), uploadRowsFor(store, now).catch(() => ({})), readIssues(store)]);
-  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now, await R.readReleases(store).then(R.releaseMap), await B.readHandleNames(store));
+  const v = lightsFor(rec, page, seen, farmPosts, upRows, issues, now, await R.readReleases(store).then(R.releaseMap), names);
   const on = v.lights.filter((x) => x.state !== "none" && x.state !== "missing");
   if (!on.length) refuse("Nothing checks those accounts, so there is nothing to complete. " + NOTHING_SAVED);
   const notUp = on.filter((x) => x.state !== "posted");
@@ -356,7 +357,7 @@ export async function postComplete(store, now, a) {
   const label = editLabel(rec, a.titles);
   const all3 = on.length === 3;
   await LA.logLaura(store, now, { page: page.id, kind: "complete", edit, by: a.bot, text: "Completed: " + (all3 ? "all three posted" : on.map((x) => x.label).join(" and ") + " posted") + (note ? ". " + note : "") });
-  return { saved: true, edit, page: page.id, name: page.name, checked_by: a.bot, checked: dayWords(ieDay(now)) + " " + hm(now) + " Irish time",
+  return { saved: true, edit, page: page.id, name: shown, checked_by: a.bot, checked: dayWords(ieDay(now)) + " " + hm(now) + " Irish time",
     notify: { key: "done:" + edit + ":" + page.id, text: (all3 ? "All three posted: " : on.map((x) => x.label).join(" and ") + " posted: ") + label },
     status: "Complete: checked by " + a.bot + ". It left Going out and shows in Posted; HQ now clears its video.", shown_on: "badscandal.com/hq, Content › Library › Posted" };
 }
@@ -366,7 +367,7 @@ async function goingOutFor(store, now, recs, pages, seen, farmPosts, upRows, iss
     const page = pages.find((p) => p.id === r.taken.page) || null;
     const v = lightsFor(r, page, seen, farmPosts, upRows, issues, now, rels, names);
     const on = v.lights.filter((x) => x.state !== "none");
-    return { edit: r.name, group: page ? page.id : "", name: page ? page.name : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
+    return { edit: r.name, group: page ? page.id : "", name: page ? B.shownName(page, names) : "", lights: Object.fromEntries(on.map((x) => [x.platform, x.state === "posted" ? "posted" : x.state + ": " + x.text])),
       ...(v.issues.length ? { open_issues: v.issues.map((i) => i.label + ": " + i.note) } : {}),
       next: v.green ? "All green: call post_complete with this edit." + (on.some((x) => x.state === "missing") ? " Its niche has no YouTube channel yet: report_issue type no_channel for that page (no edit) if you haven't on this check." : "") : on.some((x) => x.state === "problem") || v.issues.length ? "A problem: report_issue with this edit if it isn't reported yet. Don't complete it." : "Wait: not everything is up yet." };
   });
@@ -414,13 +415,14 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
   const needs = [];
   for (const page of pages.filter((p) => !p.retired && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
     const acc = B.accessOf(page, pl).state;
-    if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: page[pl] ? "@" + page[pl] : "", light: acc === "lost" ? "red" : "grey",
-      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : page[pl] ? "Sign in to @" + page[pl] + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
+    const now_ = page[pl] ? B.shownHandle(page, pl, names) : "";   /* 29 Dec 2026: the channel's current handle */
+    if (acc !== "ok") needs.push({ page: page.id, name: B.shownName(page, names), styles: B.typesFor(page, pages).map(groupLabel), channel: now_ ? "@" + now_ : "", light: acc === "lost" ? "red" : "grey",
+      what: acc === "lost" ? "You said you lost access: sign in again, then channel_access ok." : now_ ? "Sign in to @" + now_ + ", then channel_access ok." : "Not set up: once the channel exists and you are signed in, channel_access with its @handle.",
       ...(!page[pl] && pl === "youtube" ? { missing_channel: "This niche has no YouTube channel, so its videos can't go to YouTube. Don't skip it silently: report_issue with this page, type no_channel and a one-line note (no edit). Reporting it again on a later check only counts up." } : {}) });
   }
   for (const page of pages.filter((p) => !p.retired && p[pl] && !(pl === "youtube" && B.youtubeOnPhone(p)))) {
     if (B.accessOf(page, pl).state !== "ok") continue;
-    if (!postsOn(page, pl)) { skipped.push(page.name + ": " + L(pl) + " still warming up"); continue; }
+    if (!postsOn(page, pl)) { skipped.push(B.shownName(page, names) + ": " + L(pl) + " still warming up"); continue; }
     const upToday = countFor(uploads, page.id, pl, today);
     /* 10 Dec 2026: only what HQ has released (pushed, or due to be) shows; the rest waits for its push, unseen */
     const all = recs.filter((r) => waitsFor(r, page, seen, pl)).map((rec) => ({ rec, turn: youtubeTurn(lightsFor(rec, page, seen, farmPosts, upRows, issues, now, rels, names).lights), rel: rels[R.releaseKey(rec.name, page.id)] || null }));
@@ -442,9 +444,10 @@ export async function uploadQueue(store, now, { bot, platform, secret, titles = 
     }
     const acc = B.accessOf(page, pl);
     const stop = pausing(issues, page.id, pl).map(issueView);
-    groups.push({ page: page.id, name: B.shownName(page, names), handle: "@" + page[pl], profile: B.profileOf(pl, page[pl]), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
+    const shown = B.shownHandle(page, pl, names);
+    groups.push({ page: page.id, name: B.shownName(page, names), handle: "@" + shown, profile: B.profileOf(pl, shown), styles: B.typesFor(page, pages).map(groupLabel), ...(B.lockedTypes(page).length ? { locked_to_this_channel: B.lockedTypes(page).map(groupLabel) } : {}),
       follows: ["tiktok", "instagram"].filter((x) => page[x]).map((x) => "@" + B.shownHandle(page, x, names) + " (" + L(x) + ")").join(" and ") || "nothing yet: this niche has no TikTok or Instagram account",
-      channel: { handle: "@" + page[pl], ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
+      channel: { handle: "@" + shown, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { your_role: acc.role } : {}), ...(acc.device ? { posts_from: acc.device } : {}), last_confirmed: acc.at ? ieStamp(acc.at) : "" },
       last_checked: checked[pl] && checked[pl][page.id] ? ieStamp(Number(checked[pl][page.id])) : "never",
       today: { uploaded: upToday, of: farmToday(farmPosts, page, today), max: DAY_MAX, left: Math.max(0, DAY_MAX - upToday) }, waiting_for_you: items,
         ...(later.length ? { coming_up: later.length + " more for this channel: HQ pushes you each one when it is due" + (Number.isFinite(nextAt) ? " (the next at " + hm(nextAt) + (ieDay(nextAt) === today ? "" : " on " + dayWords(ieDay(nextAt))) + " Irish time)" : "") + ". Nothing to do until then." } : {}),
@@ -489,8 +492,9 @@ export async function uploadDone(store, now, a) {
   if (!rec || !HELD.includes(rec.state) || !rec.taken) refuse("That edit isn't waiting to be uploaded (it may have left HQ already). Call upload_queue. " + NOTHING_SAVED, "not_found");
   const pages = await B.readPages(store);
   const page = pages.find((p) => p.id === rec.taken.page);
-  if (!page || !postsOn(page, pl)) refuse((page ? page.name : "That account group") + " doesn't post on " + L(pl) + " now. " + NOTHING_SAVED);
-  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, await B.readHandleNames(store))) refuse("That edit was taken for " + page.name + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
+  const names = await B.readHandleNames(store), shown = page ? B.shownName(page, names) : "", at = page ? B.shownHandle(page, pl, names) : "";   /* 29 Dec 2026: current names */
+  if (!page || !postsOn(page, pl)) refuse((page ? shown : "That account group") + " doesn't post on " + L(pl) + " now. " + NOTHING_SAVED);
+  if (a.page != null && a.page !== "" && String(a.page) !== page.id && !B.nameMatches(page, a.page, names)) refuse("That edit was taken for " + shown + ", not " + cleanLine(a.page, 40) + ". " + NOTHING_SAVED);
   if (pl === "youtube" && (await store.get(R.RELEASES_KEY, { type:"json", consistency:"strong" }))?.items?.some(x => x.edit === edit && x.page === page.id && x.mac))
     refuse("The Mac Mini owns this release. Check Going out.", "mac_owned");
   const note = cleanLine(a.note, 300), caption = cleanLine(a.caption, 300);
@@ -504,13 +508,13 @@ export async function uploadDone(store, now, a) {
     await unreserve(store, edit);
     await addRow(store, row);
     if (pl === "youtube") await LA.logLaura(store, now, { page: page.id, kind: "failed", edit, by: a.bot, ok: false, text: "Handed back " + editLabel(rec, a.titles) + ": " + note });
-    return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, status: "Handed back: it is in its bank again (" + note + ") and its slot is open. Take another with upload_take." };
+    return { saved: true, edit, page: page.id, name: shown, platform: pl, result, status: "Handed back: it is in its bank again (" + note + ") and its slot is open. Take another with upload_take." };
   }
   if (result === "failed") {
     if (!note) refuse("result failed needs note: what happened, in plain words. " + NOTHING_SAVED);
     await addRow(store, row);
     if (pl === "youtube") await LA.logLaura(store, now, { page: page.id, kind: "failed", edit, by: a.bot, ok: false, text: "Couldn't upload " + editLabel(rec, a.titles) + ": " + note });
-    return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, status: "Recorded: not uploaded (" + note + "). It stays waiting for you in upload_queue; try again on your next check, or tell Nova if it keeps failing." };
+    return { saved: true, edit, page: page.id, name: shown, platform: pl, result, status: "Recorded: not uploaded (" + note + "). It stays waiting for you in upload_queue; try again on your next check, or tell Nova if it keeps failing." };
   }
   const url = String(a.url == null ? "" : a.url).trim();
   if (!url || !B.urlOk(url, pl)) refuse("url: the Short's https link on " + (pl === "youtube" ? "youtube.com (youtube.com/shorts/<id>)" : pl === "tiktok" ? "tiktok.com" : "instagram.com") + ". " + NOTHING_SAVED);
@@ -524,7 +528,7 @@ export async function uploadDone(store, now, a) {
      day (the day it goes public, Irish time) is refused; the same edit confirmed again doesn't count twice */
   const upDay = goesLive ? ieDay(Date.parse(goesLive)) : ieDay(now);
   const sameDay = (await readUploads(store, monthsAround(now))).filter((u) => u.result === "uploaded" && u.page === page.id && u.platform === pl && u.edit !== edit && countDay(u) === upDay);
-  if (sameDay.length >= DAY_MAX) refuse("@" + page[pl] + " already has " + sameDay.length + " " + L(pl) + " uploads on " + (upDay === ieDay(now) ? "today" : upDay) + ": no account ever gets more than " + DAY_MAX + " a day. Schedule it for the next day in Studio and give that goes_live. " + NOTHING_SAVED, "day_full");
+  if (sameDay.length >= DAY_MAX) refuse("@" + at + " already has " + sameDay.length + " " + L(pl) + " uploads on " + (upDay === ieDay(now) ? "today" : upDay) + ": no account ever gets more than " + DAY_MAX + " a day. Schedule it for the next day in Studio and give that goes_live. " + NOTHING_SAVED, "day_full");
   /* 8 Dec 2026: the video id, scheduled vs live, the link check, and on TikTok the sound the post shows */
   const scheduled = !!goesLive && Date.parse(goesLive) > now;
   const videoId = videoIdOf(url, pl);
@@ -546,13 +550,13 @@ export async function uploadDone(store, now, a) {
      and pushes it) */
   const label = editLabel(rec, a.titles);
   if (pl === "youtube") await LA.logLaura(store, now, { page: page.id, kind: "upload", edit, url, by: a.bot, text: "Uploaded to YouTube" + (scheduled ? ", public " + dayWords(ieDay(Date.parse(goesLive))) + " " + hm(Date.parse(goesLive)) : ", public now") });
-  return { saved: true, edit, page: page.id, name: page.name, platform: pl, result, url, video_id: videoId,
-    ...(pl === "youtube" ? { notify: { key: "up:" + edit + ":" + page.id, text: "YouTube: " + label + " uploaded on @" + page[pl] }, next: "Now schedule_note for " + upDay + " with this niche and edit (one line: what you uploaded, where and when), then post_complete once every light in going_out is green." } : {}), state: scheduled ? "scheduled" : "live", link_check: LINK_WORDS[linkCheck], ...(goesLive ? { goes_live: goesLive } : {}),
+  return { saved: true, edit, page: page.id, name: shown, platform: pl, result, url, video_id: videoId,
+    ...(pl === "youtube" ? { notify: { key: "up:" + edit + ":" + page.id, text: "YouTube: " + label + " uploaded on @" + at }, next: "Now schedule_note for " + upDay + " with this niche and edit (one line: what you uploaded, where and when), then post_complete once every light in going_out is green." } : {}), state: scheduled ? "scheduled" : "live", link_check: LINK_WORDS[linkCheck], ...(goesLive ? { goes_live: goesLive } : {}),
     ...(linkCheck === "not_found" ? { warning: "HQ couldn't open that link as a public post. Check it is the right link and the post is up; if not, upload_done again with the right one." } : {}),
     ...(originalSound ? { warning_sound: "It shows original sound, not the song: HQ opened a sound dropped issue on this account." } : {}),
     status: "Uploaded to " + L(pl) + (goesLive ? ", public " + dayWords(ieDay(Date.parse(goesLive))) + " " + ieStamp(Date.parse(goesLive)).slice(11, 16) : "") + ". " +
       (still.length ? "HQ keeps the file until you complete it (post_complete) once " + still.map(L).join(" and ") + (still.length > 1 ? " also show" : " also shows") + " posted." : "Posted everywhere it needs: complete it with post_complete."),
-    shown_on: "badscandal.com/hq, Accounts › @" + page[pl] + " › Activity, and the Schedule" };
+    shown_on: "badscandal.com/hq, Accounts › @" + at + " › Activity, and the Schedule" };
 }
 async function addRow(store, row) {
   await mutate(store, uploadsKey(new Date(row.at).toISOString().slice(0, 7)), [], (doc) => {
@@ -607,11 +611,13 @@ export async function setChannelAccess(store, now, a) {
     const live = list.filter((p) => !p.retired);
     const page = live.find((p) => p.id === g) || live.find((p) => low(p.name) === low(g)) || live.find((p) => B.nameMatches(p, g, names)) || null;
     if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. upload_queue lists them under needs_channel. ${NOTHING_SAVED}`, "not_found");
-    const handle = channel || page[pl] || "";
-    if (!handle) refuse(`${page.name} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
-    if (page[pl] && channel && low(page[pl]) !== low(channel) && B.accessOf(page, pl).state === "ok") refuse(`${page.name} already has @${page[pl]} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
+    if (!channel && !page[pl]) refuse(`${B.shownName(page, names)} has no ${L(pl)} channel on HQ yet: give channel (its @handle). ${NOTHING_SAVED}`);
+    /* 29 Dec 2026: the channel's current handle (a renamed channel) is the same channel: the page keeps the one it holds */
+    const same = !!page[pl] && !!channel && (low(page[pl]) === low(channel) || low(B.shownHandle(page, pl, names)) === low(channel));
+    if (page[pl] && channel && !same && B.accessOf(page, pl).state === "ok") refuse(`${B.shownName(page, names)} already has @${B.shownHandle(page, pl, names)} on ${L(pl)}, confirmed. Ask Luke to change it in Accounts first. ${NOTHING_SAVED}`);
+    const handle = same ? page[pl] : channel || page[pl] || "";
     const next = { ...page, [pl]: handle };
-    try { B.handleClash(list, next); } catch (e) { refuse(String(e.message) + " " + NOTHING_SAVED); }
+    try { B.handleClash(list, next, names); } catch (e) { refuse(String(e.message) + " " + NOTHING_SAVED); }
     const was = page.access && typeof page.access === "object" && page.access[pl] && typeof page.access[pl] === "object" && low(page.access[pl].handle) === low(handle) ? page.access[pl] : {};
     const keep = (k, v) => (v ? { [k]: v } : was[k] ? { [k]: was[k] } : {});
     next.access = { ...(page.access && typeof page.access === "object" ? page.access : {}), [pl]: { state: access, by: a.bot, at: now, note, handle, ...keep("channelId", channelId), ...keep("role", role), ...keep("device", device) } };
@@ -626,10 +632,10 @@ export async function setChannelAccess(store, now, a) {
      her post there"): edits taken for this niche in the last CHECK_DAYS, still in HQ, whose take didn't wait for this
      platform (no channel on HQ when they were taken) now wait for it too, so they reach this channel */
   const backfilled = access === "ok" && pl === "youtube" ? await backfillChannel(store, now, out, pl).catch(() => []) : [];
-  const acc = B.accessOf(out, pl);
-  return { saved: true, page: out.id, name: out.name, platform: pl, channel: "@" + out[pl], access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
-    ...(backfilled.length ? { now_waiting_for_this_channel: backfilled.length + " edit" + (backfilled.length === 1 ? "" : "s") + " already taken for " + out.name + " (TikTok/Instagram) now go to @" + out[pl] + " too: they come in upload_queue / HQ's push when due" } : {}),
-    status: access === "ok" ? `${out.name}: @${out[pl]} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${out.name}: @${out[pl]} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
+  const acc = B.accessOf(out, pl), sh = B.shownHandle(out, pl, names), nm = B.shownName(out, names);
+  return { saved: true, page: out.id, name: nm, platform: pl, channel: "@" + sh, access, ...(acc.channelId ? { channel_id: acc.channelId } : {}), ...(acc.role ? { role: acc.role } : {}), ...(acc.device ? { device: acc.device } : {}),
+    ...(backfilled.length ? { now_waiting_for_this_channel: backfilled.length + " edit" + (backfilled.length === 1 ? "" : "s") + " already taken for " + nm + " (TikTok/Instagram) now go to @" + sh + " too: they come in upload_queue / HQ's push when due" } : {}),
+    status: access === "ok" ? `${nm}: @${sh} confirmed. Its light in Accounts is green and its genres can be reviewed now.` : `${nm}: @${sh} marked lost. Its light is red, uploads to it stop, and Luke sees it.`,
     shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 export const NEEDS_CHANNEL_CODE = "needs-youtube";
@@ -746,16 +752,17 @@ export async function reportIssue(store, now, a) {
   const edit = a.edit == null || a.edit === "" ? "" : String(a.edit).trim();
   if (edit && !NAME_RE.test(edit)) refuse("edit: the edit id HQ gave you, or leave it out. " + NOTHING_SAVED);
   const g = String(a.page == null ? "" : a.page).trim();
-  const page = findPage(await B.readPages(store), g, pl, await B.readHandleNames(store));
+  const names = await B.readHandleNames(store), page = findPage(await B.readPages(store), g, pl, names);
   if (!page) refuse(`No account group called "${cleanLine(g, 40)}" on HQ. ${NOTHING_SAVED}`, "not_found");
+  const shown = B.shownName(page, names);   /* 29 Dec 2026: the niche as it is shown (its current @), kept on the issue too */
   const shot = a.screenshot_base64 != null && String(a.screenshot_base64).trim() !== "" ? shotOf(a.screenshot_base64) : null;
   let out = null, again = false;
   await mutate(store, ISSUES_KEY, [], (doc) => {
     const l = listOf(doc);
     const same = l.find((i) => !i.fixedAt && i.page === page.id && i.platform === pl && i.type === type);
-    if (same) { again = true; Object.assign(same, { note, by: a.bot, at: now, times: (Number(same.times) || 1) + 1, ...(edit ? { edit } : {}), ...(shot ? { shot: true } : {}) }); out = same; }
+    if (same) { again = true; Object.assign(same, { pageName: shown, note, by: a.bot, at: now, times: (Number(same.times) || 1) + 1, ...(edit ? { edit } : {}), ...(shot ? { shot: true } : {}) }); out = same; }
     else {
-      out = { id: "i" + now.toString(36) + Math.random().toString(36).slice(2, 6), page: page.id, pageName: page.name, platform: pl, type, edit, note, by: a.bot, at: now, times: 1, ...(shot ? { shot: true } : {}) };
+      out = { id: "i" + now.toString(36) + Math.random().toString(36).slice(2, 6), page: page.id, pageName: shown, platform: pl, type, edit, note, by: a.bot, at: now, times: 1, ...(shot ? { shot: true } : {}) };
       l.push(out);
     }
     const open = l.filter((i) => !i.fixedAt), done = l.filter((i) => i.fixedAt).slice(-150);
@@ -764,8 +771,8 @@ export async function reportIssue(store, now, a) {
   if (shot) await store.set(issueShotKey(out.id), shot).catch(() => {});
   const t = ISSUE_TYPES[type];
   if (pl === "youtube") await LA.logLaura(store, now, { page: page.id, kind: "issue", edit, by: a.bot, ok: false, text: t.label + (again ? " (again)" : "") + ": " + note });
-  return { saved: true, issue: out.id, page: page.id, name: page.name, platform: pl, type, again, luke: !!t.luke,
-    status: (again ? "Already reported: counted again. " : "Reported. ") + page.name + " on " + L(pl) + " is " + (t.tone === "bad" ? "red in Accounts and its uploads are paused until it is marked fixed" + (type === "lost_access" || type === "verify" ? " (or you confirm access again with channel_access)" : "") : "amber in Accounts; it clears after your next good upload there") + "." + (t.luke ? " It is on Luke's needs-you list." : ""),
+  return { saved: true, issue: out.id, page: page.id, name: shown, platform: pl, type, again, luke: !!t.luke,
+    status: (again ? "Already reported: counted again. " : "Reported. ") + shown + " on " + L(pl) + " is " + (t.tone === "bad" ? "red in Accounts and its uploads are paused until it is marked fixed" + (type === "lost_access" || type === "verify" ? " (or you confirm access again with channel_access)" : "") : "amber in Accounts; it clears after your next good upload there") + "." + (t.luke ? " It is on Luke's needs-you list." : ""),
     shown_on: "badscandal.com/hq, Social Farm › Accounts" };
 }
 /* Accounts' "Mark fixed" (a person), or by itself (how: what fixed it) */
@@ -954,11 +961,11 @@ export function youtubeRows({ pages, farmPosts, uploads, now }) {
   }
   return rows.filter((x) => x.day >= from).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.at - b.at));
 }
-export function lauraActivity(log, pages, now) {
+export function lauraActivity(log, pages, now, names = null) {
   const byId = Object.fromEntries(pages.map((p) => [p.id, p]));
   return log.filter((x) => Number(x.at) > now - YT_DAYS * 86400000).sort((a, b) => b.at - a.at).slice(0, 300).map((x) => {
     const p = byId[x.page];
-    return { id: x.id, account: p && p.youtube ? ytAcc(p) : "", page: x.page || "", pageName: p ? p.name : "", at: Number(x.at), kind: "yt_" + x.kind, status: x.ok === false ? "failed" : "completed",
+    return { id: x.id, account: p && p.youtube ? ytAcc(p) : "", page: x.page || "", pageName: p ? B.shownName(p, names) : "", at: Number(x.at), kind: "yt_" + x.kind, status: x.ok === false ? "failed" : "completed",
       text: x.text || "", ...(x.url ? { url: x.url } : {}), ...(x.edit ? { edit: x.edit } : {}), by: x.by || "Laura", shots: [] };
   });
 }
@@ -994,7 +1001,7 @@ export function lauraChannels({ pages, names = null }) {
       continue;
     }
     /* owner: Luke's to move (Accounts), never a message to Laura (laura-lights.mjs) */
-    rows.push({ id: "youtube:" + low(p.youtube), page: p.id, niche, handle: p.youtube, light: "red", why: "phone", owner: true, reason: ADD_TO_PHONE,
+    rows.push({ id: "youtube:" + low(p.youtube), page: p.id, niche, handle: B.shownHandle(p, "youtube", names), light: "red", why: "phone", owner: true, reason: ADD_TO_PHONE,
       fix: ADD_TO_PHONE + " in Accounts. Its Shorts wait until then; TikTok and Instagram post as usual.", confirmedAt: 0, lastUploadAt: 0, waiting: 0 });
   }
   rows.sort((a, b) => LIGHT_ORDER[a.light] - LIGHT_ORDER[b.light] || (a.niche < b.niche ? -1 : a.niche > b.niche ? 1 : 0));
@@ -1023,15 +1030,15 @@ export async function youtubeView(store, now) {
     const hs = health.filter((h) => h.page === p.id).sort((a, b) => b.at - a.at);
     const phone = B.youtubeOnPhone(p);
     const light = phone ? { tone: "ok", state: "phone", text: "On a phone" } : { tone: "bad", state: "needs_phone", text: ADD_TO_PHONE, reason: NEEDS_PHONE };
-    return { id: ytAcc(p), page: p.id, handle: p.youtube, ...(phone ? { phone: true } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
+    return { id: ytAcc(p), page: p.id, handle: B.shownHandle(p, "youtube", hnames), ...(phone ? { phone: true } : {}), light, health: hs[0] || null, healthLog: hs.slice(0, 10), today: countFor(uploads, p.id, "youtube", today), expected: farmToday(farmPosts, p, today), max: DAY_MAX };
   });
   const from = addDays(today, -YT_DAYS);
   return { now, lastCheck, checksToday: times.filter((t) => ieDay(t) === today).length, max: DAY_MAX,
     /* 11 Dec 2026: Accounts' YouTube section (26 Dec 2026: the channels still to add to a phone) */
     laura: overview,
     channels, rows: youtubeRows({ pages, farmPosts, uploads, now }).sort((a,b) => a.at-b.at).map((r) => (byName[r.edit] ? { ...r, label: editLabel(byName[r.edit], titles) } : r)),
-    notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? p.name : "" }; }),
-    activity: lauraActivity(log, pages, now) };
+    notes: notes.filter((n) => n.day >= from).sort((a, b) => b.at - a.at).slice(0, 200).map((n) => { const p = live.find((x) => x.id === n.page); return { ...n, account: p && p.youtube ? ytAcc(p) : "", pageName: p ? B.shownName(p, hnames) : "" }; }),
+    activity: lauraActivity(log, pages, now, hnames) };
 }
 /* ?sample=1: the made-up YouTube side, on the made-up niches (edits-sample.mjs SAMPLE_PAGES) and the made-up farm posts
    (farm.mjs sample: Instagram @example_page's sample-edit-0 / -9 / -1 / -2) */
