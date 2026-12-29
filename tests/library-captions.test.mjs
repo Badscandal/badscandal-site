@@ -8,7 +8,8 @@ import * as C from "../netlify/lib/library-captions.mjs";
 // 19 Dec: paired bookings now require verifiable portrait video metadata.
 import {movie} from "./clip-fixture.mjs";
 const clip=movie(1080,1920);
-const draft="That last look said it all. #movieedit";
+/* 29 Dec 2026: a Codex draft is the description only (its hashtags are taken out; Luke types his own) */
+const draft="That last look said it all.";
 const second="The doors close on a different ending. #movieedit";
 const cap = (req,caption=draft)=>({...req,caption,frames:8,provider:"codex"});
 const poll={worker:"mac-mini",free:false,libraryCaptions:1};
@@ -38,7 +39,8 @@ async function initialize(kind="movie",consent=true,size=clip.length) {
 test("consenting Ready upload starts one scoped request, never a post or historical backfill",async()=>{
   const {s,send,name,request}=await initialize("anime");
   assert.equal(request.category,"anime");
-  assert.deepEqual(Object.keys(request).sort(),["category","chunks","name","rewrite","sha256","size","song","version"].sort());
+  assert.deepEqual(Object.keys(request).sort(),["category","chunks","name","rewrite","sha256","size","song","version","hashtags"].sort());
+  assert.equal(request.hashtags,false);
   assert.equal(JSON.stringify(request).includes("private label"),false);
   assert.equal((await ok(send("posts/upload/commit",{name,claude:true}))).already,true);
   assert.deepEqual(await C.waiting(s,now),[request]);
@@ -89,7 +91,7 @@ test("Mac part is authenticated, complete and available only for this exact pend
 test("an accepted reply is idempotent and revokes frame access, unsafe and late answers cannot replace it",async()=>{
   const {s,send,name,request:r,get}=await initialize("stock-hers");
   assert.equal(r.category,"stock-hers");
-  for(const invalid of ["hello @owner","https://example.com","<button>","StoryBlocks","#only","x".repeat(281),"hey #first #two #three #four","one\ntwo\nthree","... #only"])
+  for(const invalid of ["hello @owner","https://example.com","<button>","StoryBlocks","#only","x".repeat(281),"one\ntwo\nthree","... #only"])
     assert.equal((await send("captions/library/answer",cap(r,invalid),"worker")).status,400);
   for(const frames of [0,9,"8",true])assert.equal((await send("captions/library/answer",{...cap(r),frames},"worker")).status,400);
   const valid=cap(r);

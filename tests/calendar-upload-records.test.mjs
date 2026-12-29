@@ -19,6 +19,8 @@ const input = (data=bytes, settings=planner) => ({
 });
 const poll = {worker:"mac-mini",free:false,libraryCaptions:1};
 const answer = (request, index=0) => ({...request, caption:(request.voice==="first"?"My":"The")+" example caption "+index+" #scene #edit", frames:6, provider:"codex"});
+/* 29 Dec 2026: Codex writes the description only; any hashtags it still sends are taken out */
+const described = (request, index=0) => answer(request,index).caption.replace(/ #scene #edit$/,"");
 async function ok(p) {
   const res=await p, body=await res.json();
   assert.equal(res.status,200,JSON.stringify(body).slice(0,200));
@@ -62,7 +64,7 @@ test("A General draft with a first-person speaker gets one fresh request bound t
   await ok(respond(jobs[0],correct));
   const final=await status();
   assert.equal(final.state,"ready");
-  assert.equal(final.text,correct);
+  assert.equal(final.text,"the door was open the whole time");
   assert.equal(final.source,"codex");
   assert.equal(final.retryOf,job.version);
   assert.equal(final.answered,pending.version);
@@ -113,25 +115,24 @@ test("Two voice misses leave an editable video with Undo, no third attempt and n
   assert.equal((await s.get("farm/posts.json",{type:"json"}))?.items?.length||0,0);
 });
 
-test("Missing, duplicate and reach tags get one fresh suggestion, including rejections by the writer",async()=>{
-  for(const tags of ["","#one","#film #Film","#Viral #film","#foryoupage #edit",null]) {
-    const {s,send,job,status,respond}=await suggestion("first");
-    if(tags===null)await ok(send("captions/library/answer",{...job,error:"rejected"},"worker"));
-    else await ok(respond(job,"i kept the last frame "+tags));
-    const [retry]=await waiting(s,NOW);
-    assert.equal(retry.voice,"first");
-    assert.equal(retry.rewrite,true);
-    const caption="I’m keeping that last frame #cinéma #finalshot #film";
-    await ok(respond(retry,caption));
-    assert.equal((await status()).text,caption);
+test("Hashtags are no longer the writer's job: missing or repeated tags need no retry and any tags are taken out",async()=>{
+  for(const tags of ["","#one","#film #Film","#Viral #film","#foryoupage #edit"]) {
+    const {s,job,status,respond}=await suggestion("first");
+    await ok(respond(job,"i kept the last frame "+tags));
+    const done=await status();
+    assert.equal(done.state,"ready");
+    assert.equal(done.text,"i kept the last frame");
     assert.deepEqual(await waiting(s,NOW),[]);
   }
-  const {s,job,status,respond}=await suggestion("general");
-  await ok(respond(job,"the last frame #film"));
+  const {s,send,job,status,respond}=await suggestion("first");
+  await ok(send("captions/library/answer",{...job,error:"rejected"},"worker"));
   const [retry]=await waiting(s,NOW);
-  await ok(respond(retry,"the last frame #film #Film"));
-  assert.match((await status()).reason,/hashtags/);
-  assert.deepEqual(await waiting(s,NOW),[]);
+  assert.equal(retry.rewrite,true);
+  assert.equal(retry.hashtags,false);
+  await ok(respond(retry,"I’m keeping that last frame\n#cinéma #finalshot #film"));
+  assert.equal((await status()).text,"I’m keeping that last frame");
+  const only=await suggestion("general");
+  assert.equal((await only.respond(only.job,"#film #scene")).status,400);
 });
 
 test("Typing into the initial draft wins before or after a replacement arrives, never after another manual change",async()=>{
@@ -189,7 +190,7 @@ test("Calendar only accepts Codex suggestions and a repeated rewrite still prese
   assert.equal(failed.state,"error");
   assert.match(failed.reason,/repeated/);
   const {draft}=await ok(send("posts/caption",{name,version:failed.version,action:"undo"}));
-  assert.equal(draft.text,line);
+  assert.equal(draft.text,"wait for the door to close");
   assert.equal(draft.retryOf,undefined);
   assert.equal(draft.answered,undefined);
 });
@@ -256,7 +257,8 @@ test("Calendar upload carries one immutable voice to Codex and stays in Drafts u
   assert.deepEqual(edits.planner,{...planner,voice:"general",order:9,version:2});
   const [request]=(await ok(send("poll",poll,"worker"))).libraryCaptions;
   assert.equal(request.voice,"first");
-  assert.deepEqual(Object.keys(request).sort(),["name","version","sha256","size","chunks","song","category","rewrite","voice"].sort());
+  assert.deepEqual(Object.keys(request).sort(),["name","version","sha256","size","chunks","song","category","rewrite","voice","hashtags"].sort());
+  assert.equal(request.hashtags,false);
   assert.equal(request.category,"movie");
   assert.equal(request.version,item.draft.version);
   await ok(send("captions/library/answer",answer(request),"worker"));
@@ -314,7 +316,7 @@ test("Concurrent worker and planner writes keep the caption and exactly one of t
   const [item]=(await ok(send("posts"))).items;
   assert.equal(item.planner.order,results[0].status===200?1:2);
   assert.equal(item.planner.version,2);
-  assert.equal(item.draft.text,answer(request).caption);
+  assert.equal(item.draft.text,described(request));
 });
 
 test("Only known plan fields, safe IDs, valid wall times and real dates are accepted",async()=>{
@@ -635,7 +637,7 @@ test("Calendar only applies a reviewed revision, and planner fields never reach 
   const {items}=await s.get("farm/posts.json",{type:"json"});
   assert.deepEqual(items.map(i=>i.account),accounts);
   for(const r of items){
-    assert.equal(r.caption,answer(request).caption);
+    assert.equal(r.caption,described(request));
     assert.equal(r.voice,undefined);
     assert.equal(r.planner,undefined);
     assert.ok(!JSON.stringify(r).includes(planner.batch));
@@ -679,7 +681,7 @@ test("A 30-video batch keeps separate voices, captions and ordering without auto
     const i=names.indexOf(item.id);
     assert.equal(item.planner.shelf,"draft");
     assert.equal(item.planner.order,i);
-    assert.equal(item.draft.text,answer({voice:i%2?"first":"general"},i).caption);
+    assert.equal(item.draft.text,described({voice:i%2?"first":"general"},i));
     assert.equal(item.draft.voice,item.planner.voice);
   }
 });

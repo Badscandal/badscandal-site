@@ -2,6 +2,7 @@
 // access to an account, change a posting rule or create a booking.
 import { EditsError } from "./edits.mjs";
 import { mutate } from "./staff.mjs";
+import { parseHashtags } from "./hashtags.mjs";
 
 const fail = (message, status = 400, code = "planner") => { throw new EditsError(message, status, code); };
 const invalid = () => fail("Check the saved upload choices.");
@@ -13,6 +14,10 @@ const time = t => t === "" || (typeof t === "string" && /^(?:[01]\d|2[0-3]):[0-5
 const flag = v => typeof v === "boolean";
 const count = n => Number.isSafeInteger(n) && n >= 0;
 export const isVoice = v => v === "general" || v === "first";
+/* 29 Dec 2026: each destination account's hashtags for this upload, {account id: "#a #b"} ("" = none on this post) */
+const ACCOUNT = /^(?:tiktok|instagram|youtube):[a-z0-9._-]{1,60}$/;
+const tagMap = v => object(v) && Object.keys(v).length <= 12 && Object.entries(v).every(([k, t]) =>
+  ACCOUNT.test(k) && typeof t === "string" && t.length <= 2000 && (() => { const p = parseHashtags(t); return !p.bad.length && !p.over && p.text === t; })());
 const fields = {
   shelf: v => v === "draft" || v === "ready",
   voice: isVoice, batchVoice: isVoice,
@@ -22,12 +27,14 @@ const fields = {
   mode: v => v === "next" || v === "pace" || v === "range",
   day, time, pinDay: day, pinTime: time, end: day,
   pace: count, spread: flag, ig: flag,
+  captionMode: v => v === "codex" || v === "manual", hashtags: tagMap,
 };
 const defaults = {
   shelf: "draft", voice: "general", batch: "", order: 0, group: "",
   mode: "pace", day: "", time: "", pinDay: "", pinTime: "", end: "",
   pace: 1, spread: true, ig: false,
 };
+/* captionMode ("codex" when absent) and hashtags (none saved: each account's last set) are optional */
 
 // Never trust the uploader, a group permission or a consent flag from the client.
 export function isUploader(r, me) {
@@ -76,7 +83,7 @@ export async function savePlanner(store, b, me) {
     if (next.shelf === "ready" && previous.shelf !== "ready" &&
         (r.libraryCaption.state !== "ready" || !r.libraryCaption.text))
       fail("Finish the caption before keeping this video in Ready.",409,"caption");
-    if (Object.keys(fields).every(k => next[k] === previous[k]))
+    if (Object.keys(fields).every(k => JSON.stringify(next[k]) === JSON.stringify(previous[k])))
       return { skip: true, value: { ok: true, planner: previous } };
     r.planner = { ...next, version: previous.version + 1 };
     return { value: { ok: true, planner: r.planner } };

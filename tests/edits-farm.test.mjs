@@ -149,7 +149,8 @@ test("captions: listed for the Mac, answered once, edited, asked again, frozen 1
   assert.equal((await F.waitingCaptions(store, NOW + 11 * MIN)).length, 1);
   const out = await F.sync(store, posting(), NOW);
   assert.equal(out.posts.length, 1);
-  assert.equal(out.posts[0].caption, "Some loves wait. #movieedits");
+  assert.equal(out.posts[0].caption, "Some loves wait.", "the writer's own hashtags are taken out (Luke types them)");
+  assert.equal(w[0].hashtags, false, "the Mac is asked for the description only");
   assert.equal(out.posts[0].at, a.at);
   assert.equal(out.posts[0].file.sha256, "a".repeat(64));
   assert.equal((await F.editCaption(store, { item: a.id, caption: "Mine now" }, NOW, "Luke")).caption, "Mine now");
