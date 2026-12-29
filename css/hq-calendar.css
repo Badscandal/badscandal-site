@@ -55,7 +55,7 @@
 }
 #editsBody .cu-shelf b {color:var(--farm);font-variant-numeric:tabular-nums}
 html:has(#hqCalendar[open]) {overflow:hidden}
-#hqCalendar,#hqCalendar .cu-player {
+#hqCalendar,#hqCalendar .cu-player,#hqCalendar .cu-delete-confirm {
   --cu-tint:color-mix(in srgb,var(--farm) 8%,var(--ink-2));
   --cu-line:color-mix(in srgb,var(--farm) 40%,transparent);
   --cu-pad:clamp(16px,2.4vw,24px);
@@ -70,7 +70,7 @@ html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar.cu-keyboard {top:var(--cu-top);bottom:auto;margin:0 auto}
 #hqCalendar.cu-keyboard #cuTabs {display:none}
 #hqCalendar.cu-keyboard #cuActions {padding-block:5px}
-#hqCalendar::backdrop,#hqCalendar .cu-player::backdrop {background:#08121288}
+#hqCalendar::backdrop,#hqCalendar .cu-player::backdrop,#hqCalendar .cu-delete-confirm::backdrop {background:#08121288}
 #hqCalendar * {box-sizing:border-box;min-width:0}
 #hqCalendar [hidden] {display:none!important}
 #hqCalendar :is(header,footer,nav,article,fieldset,aside,section) {
@@ -187,6 +187,18 @@ html:has(#hqCalendar[open]) {overflow:hidden}
 #hqCalendar .cu-library {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr));gap:12px}
 #hqCalendar .cu-card.selected {background:var(--cu-tint);border-color:var(--cu-line)}
 #hqCalendar .cu-select {display:grid;place-items:center;flex:0 0 44px;min-height:44px;cursor:pointer;margin:-8px -8px 0 0}
+#hqCalendar .cu-draft-tools {
+  display:flex;flex:none;flex-direction:column;justify-content:space-between;align-items:center;
+  align-self:stretch;gap:8px;margin:-8px -6px 0 0
+}
+#hqCalendar .cu-draft-tools .cu-select {margin:0;width:44px}
+#hqCalendar .cu-card .cu-draft-tools button[data-do="delete-draft"] {
+  padding-inline:5px;color:var(--red);background:transparent;border-color:transparent;font-size:13px;white-space:nowrap
+}
+#hqCalendar .cu-delete-confirm {width:min(380px,92vw);padding:20px;overflow:auto}
+#hqCalendar .cu-delete-confirm p {margin:10px 0 18px}
+#hqCalendar .cu-delete-confirm .cu-flex {justify-content:flex-end;gap:12px}
+#hqCalendar button[data-do="confirm-delete"] {color:var(--red);background:var(--red-soft);border-color:var(--red-line)}
 #hqCalendar .cu-search {margin-bottom:15px;flex-wrap:nowrap}
 #hqCalendar .cu-transfer {display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 #hqCalendar .cu-empty {display:grid;gap:5px;place-content:center;text-align:center;min-height:200px}

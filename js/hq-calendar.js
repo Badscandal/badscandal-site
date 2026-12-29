@@ -136,6 +136,7 @@
       sessionAbort.abort();
       clearTimeout(poll);
       clearTimeout(jobTimer);
+      closeDelete();
       closePlayer();
       clearRows();
       if (root.open) root.close();
@@ -211,12 +212,14 @@
         esc([it.groupLabel, date(it.readyAt)].filter(Boolean).join(" · ")) + '</small>' +
         '<p class="cu-excerpt">' + esc(d.text || (d.state === "pending" ? "Codex is writing…" : d.reason || "Needs a caption")) + '</p>';
       if (it.autoPending) return info + line("Scheduling automatically · Follow progress in Calendar.","ok") + '</div></article>';
+      const select = '<label class="cu-select"><input type="checkbox" data-select="' + esc(key) + '" aria-label="Select ' +
+        esc(row.title) + '"' + (selection.has(key) ? " checked" : "") + '></label>';
       return info +
         (issues.length ? '<div class="cu-flex">' + issues.map(x => badge(x,"warn")).join("") + '</div>' : "") +
         '<div class="cu-flex">' + button("open","Open",{key, aria:"Open " + row.title}) +
         (batchSize > 1 ? button("batch","Open batch (" + batchSize + ")",{key}) : "") + '</div></div>' +
-        '<label class="cu-select"><input type="checkbox" data-select="' + esc(key) + '" aria-label="Select ' +
-        esc(row.title) + '"' + (selection.has(key) ? " checked" : "") + '></label></article>';
+        (tab === "draft" ? '<div class="cu-draft-tools">' + select +
+          button("delete-draft","Delete",{key,aria:"Delete draft " + row.title}) + '</div>' : select) + '</article>';
     }
     function interrupted(t) {
       const size = t.chunks ? Math.round((t.have?.length || 0) * 100 / t.chunks) : 0;
@@ -1197,6 +1200,61 @@
         null, partial);
       draw(true);
     }
+    // Keep the exact versions shown at confirmation even if a caption poll
+    // finishes while the user is deciding. Never act on the whole selection.
+    let deletion;
+    function closeDelete() {
+      if (!deletion) return;
+      const {dialog} = deletion;
+      deletion = null;
+      if (dialog.open) dialog.close();
+      dialog.remove();
+    }
+    function askDelete(it) {
+      if (loading || tab !== "draft" || !selectable(it)) return fail("Refresh to check this draft.");
+      const dialog = document.createElement("dialog");
+      deletion = {dialog, request:{name:it.id, version:it.planner.version, captionVersion:it.draft.version, files:it.draftFiles}};
+      dialog.className = "cu-delete-confirm";
+      dialog.setAttribute("aria-labelledby","cuDeleteTitle");
+      dialog.setAttribute("aria-describedby","cuDeleteText");
+      dialog.innerHTML = '<h3 id="cuDeleteTitle">Delete this draft?</h3><p id="cuDeleteText">This permanently deletes <b>“' +
+        esc(title(it)) + '”</b>, its caption and any attached Short from HQ. Your original file is untouched.</p>' +
+        '<div class="cu-flex">' + button("cancel-delete","Cancel") + button("confirm-delete","Delete draft") + '</div>';
+      dialog.addEventListener("cancel", e => { e.preventDefault(); closeDelete(); });
+      root.append(dialog);
+      dialog.showModal();
+      dialog.querySelector("button").focus();
+    }
+    async function confirmDelete() {
+      const {request} = deletion;
+      closeDelete();
+      progress("Deleting draft…");
+      const res = await host.post("posts/upload/delete",request).catch(() => null);
+      if (!here()) return;
+      const deleted = res?.s === 200 && res.j?.ok && res.j.name === request.name;
+      if (deleted) {
+        const row = rows.find(r => (r.it?.id || r.job?.id) === request.name);
+        if (row) {
+          if (row.jobKey) queue?.skip(row.jobKey);
+          dispose(row);
+          rows = rows.filter(r => r !== row);
+          if (!rows.length) clearRows();
+        }
+        selection.delete(request.name);
+      }
+      const refreshed = await refresh();
+      if (!here()) return;
+      busy = "";
+      if (deleted) {
+        // A failed list read must not leave the deleted card actionable.
+        posts.items = posts.items.filter(it => it.id !== request.name);
+        counts(posts);
+        notice = res.j.cleanupPending ? "Draft removed. HQ will finish file cleanup on the next upload." : "Draft deleted.";
+        if (!refreshed) problem = notice + " Refresh to check the other videos.";
+      } else problem = errorMsg(res,"Couldn’t confirm deletion. Check Drafts before trying again.");
+      draw(); pollLater();
+      root.querySelector('#cuTabs [aria-pressed="true"]')?.focus({preventScroll:true});
+    }
     async function removeRow(r) {
       if (r.edit) return fail("Save or cancel your caption edit first.");
       if (r.it && !await flush()) return;
@@ -1319,6 +1377,7 @@
 
     async function handle(action,key,value) {
       if (!here()) return destroy();
+      if (deletion) return action === "confirm-delete" ? confirmDelete() : closeDelete();
       if (action === "done") return closePlayer();
       if (action === "stop-review" && reviewing) {
         reviewing = null; busy = "";
@@ -1399,6 +1458,7 @@
       }
       if (action === "choose" || action === "short" || action === "replace") return chooseFile(action,key);
       if (action === "resume-file") { if (await canReplace()) chooseFile(action,key); return; }
+      if (action === "delete-draft") return askDelete(lookup(key));
       if (action === "hide") {
         const t = transfers(posts).find(t => t.name === key);
         if (!t || !window.confirm("Dismiss this unfinished upload?")) return;

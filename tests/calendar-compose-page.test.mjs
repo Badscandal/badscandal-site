@@ -27,7 +27,7 @@ class Element {
   }
   querySelectorAll() { return []; }
   contains() { return false; }
-  append(el) { el.attached = true; }
+  append(el) { el.attached = true; this.child = el; }
   showModal() { this.open = true; }
   close() { this.open = false; }
   remove() {}
@@ -149,7 +149,7 @@ async function setup(t, { time = "11:00", captions = true, autoPlan = false, int
     await tick();
   }
   async function click(action,key,value) {
-    const tags = (content()+root.innerHTML).match(/<button[^>]*>/g);
+    const tags = (root.child?.open ? root.child.innerHTML : content()+root.innerHTML).match(/<button[^>]*>/g);
     const button = tags.find(s => s.includes('data-do="'+action+'"') && (!key || s.includes('data-key="'+key+'"')) &&
       (value == null || s.includes('data-value="'+value+'"')));
     assert.ok(button && !button.includes("disabled"),"unavailable action " + action + " " + html("Notice") + html("Actions"));
@@ -966,7 +966,7 @@ test("Drafts keeps accepted uploads playable and read-only through captioning un
   const readOnly = () => {
     assert.match(ui.html("Fields"),/Play Clip 1/);
     assert.equal(ui.html("Fields").match(/Scheduling automatically/g)?.length,2);
-    assert.doesNotMatch(ui.html("Fields"),/data-select=|data-do="(open|batch|edit|rewrite)"/);
+    assert.doesNotMatch(ui.html("Fields"),/data-select=|data-do="(open|batch|edit|rewrite|delete-draft)"/);
   };
   readOnly();
   assert.match(ui.html("Fields"),/Codex is writing/);
@@ -1407,6 +1407,89 @@ test("Open batch orders the remaining drafts after a sibling moves to Ready",asy
   assert.match(ui.html("Fields"),/Play Clip 1.*Play Clip 2/);
   assert.doesNotMatch(ui.html("Fields"),/Play Clip 3/);
   assert.equal(ui.count("calendar/apply"),0);
+});
+
+test("Delete names one draft, supports Cancel and Escape, and keeps the remaining selection and batch intact",async t=>{
+  const ui = await setup(t);
+  await ui.select([clip(1),clip(2),clip(3)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [first,second,third] = (await ui.posts()).items.sort((a,b)=>a.planner.order-b.planner.order);
+  for (const it of [first,second]) ui.dialog().handlers.change({target:{dataset:{select:it.id},checked:true,closest:()=>null}});
+  const path = "posts/upload/delete";
+  await ui.click("delete-draft",second.id);
+  assert.match(ui.dialog().child.innerHTML,/Delete this draft.*Clip 2.*Cancel.*Delete draft/);
+  assert.doesNotMatch(ui.dialog().child.innerHTML,/Clip 1|Clip 3/);
+  await ui.click("cancel-delete");
+  await ui.click("delete-draft",second.id);
+  ui.dialog().child.handlers.cancel({preventDefault(){}});
+  assert.equal(ui.dialog().child.open,false);
+  assert.equal(ui.count(path),0);
+  assert.match(ui.html("Actions"),/Use 2 videos/);
+  await ui.click("delete-draft",second.id);
+  await ui.click("confirm-delete");
+  await ui.wait(()=>ui.html("Notice").includes("Draft deleted."));
+  assert.equal(ui.count(path),1);
+  assert.match(ui.html("Tabs"),/Drafts 2/);
+  assert.match(ui.html("Actions"),/Use 1 video/);
+  assert.match(ui.html("Fields"),/Open batch \(2\)/);
+  assert.doesNotMatch(ui.html("Fields"),/Clip 2/);
+  assert.deepEqual(ui.desk.posts.items.map(it=>it.id).sort(),[first.id,third.id].sort());
+  await ui.click("batch",first.id);
+  assert.match(ui.html("Fields"),/Play Clip 1.*Play Clip 3/);
+  await ui.click("ready");
+  await ui.wait(()=>ui.content().includes("Saved to Ready"));
+  assert.doesNotMatch(ui.html("Fields"),/data-do="delete-draft"/);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("A caption arriving during confirmation blocks stale deletion. A retry clears the current editor too",async t=>{
+  const ui = await setup(t,{captions:false});
+  await ui.select([clip(1)]);
+  await ui.click("draft");
+  await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+  const [it] = (await ui.posts()).items;
+  await ui.click("open",it.id);
+  await ui.click("tab",null,"draft");
+  await ui.wait(()=>ui.html("Fields").includes("Codex is writing"));
+  await ui.click("delete-draft",it.id);
+  await ui.finishCaptions();
+  await ui.runTimer(2000,4000);
+  await ui.click("confirm-delete");
+  await ui.wait(()=>ui.html("Notice").includes("draft changed"));
+  assert.match(ui.html("Fields"),/the clip 1/);
+  assert.match(ui.html("Actions"),/Back to current videos/);
+  await ui.click("delete-draft",it.id);
+  await ui.click("confirm-delete");
+  await ui.wait(()=>ui.html("Fields").includes("No drafts yet"));
+  assert.doesNotMatch(ui.html("Actions"),/Back to current videos/);
+  assert.match(ui.html("Tabs"),/Drafts 0/);
+  assert.deepEqual((await ui.posts()).items,[]);
+  assert.deepEqual(await ui.posted(),[]);
+});
+
+test("A failed shelf refresh cannot restore a confirmed deletion or fake success after a refused delete",async t=>{
+  for (const accepted of [true,false]) {
+    let deleting = false;
+    const ui = await setup(t,{intercept(path) {
+      if (path === "posts/upload/delete") {
+        deleting = true;
+        if (!accepted) return Response.json({error:"Please retry."},{status:503});
+      }
+      if (deleting && path === "posts") return Response.json({},{status:503});
+    }});
+    await ui.select([clip(1)]);
+    await ui.click("draft");
+    await ui.wait(()=>ui.content().includes("Saved to Drafts"));
+    const [it] = (await ui.posts()).items;
+    await ui.click("delete-draft",it.id);
+    await ui.click("confirm-delete");
+    await ui.wait(()=>ui.html("Notice").includes(accepted ? "Draft deleted." : "Please retry."));
+    assert.equal(ui.html("Fields").includes("Play Clip 1"),!accepted);
+    assert.equal(ui.desk.posts.items.length,accepted ? 0 : 1);
+    assert.equal((await ui.posts()).items.length,accepted ? 0 : 1);
+    assert.equal(ui.count("posts/upload/delete"),1);
+  }
 });
 
 test("Refreshing Drafts drops a selected video moved into Ready by another editor",async t=>{

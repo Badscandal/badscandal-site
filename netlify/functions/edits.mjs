@@ -165,7 +165,7 @@ import { dayView } from "../lib/day-index.mjs";
 import { meter, readOnce, timingPart } from "../lib/read-once.mjs";
 import { reply } from "../lib/respond.mjs";
 import { savePlanner } from "../lib/upload-planner.mjs";
-import { automaticStatus, cancelAutomatic, registerAutomatic, runAutomatic } from "../lib/automatic-calendar.mjs";
+import { assertDraftIdle, automaticStatus, cancelAutomatic, registerAutomatic, runAutomatic } from "../lib/automatic-calendar.mjs";
 const LIBRARY_STORED = "The Library is stored. Upload and book videos in Farm › Calendar.";
 
 const NO_STORE = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" };
@@ -679,9 +679,10 @@ async function route(req, ctx) {
     if(sub==="posts/upload/short/chunk")return json(200,await P.shortChunk(store(),url.searchParams.get("name"),url.searchParams.get("i"),url.searchParams.get("sha256"),await readBytes(req),req.headers.get("x-chunk-sha256"),me));
     if(sub==="posts/upload/short/commit")return json(200,await P.commitShort(store(),await readBody(req),me,now));
   }
-  if ((sub === "posts/planner" || sub === "posts/upload/hide") && req.method === "POST") {
+  if ((sub === "posts/planner" || sub === "posts/upload/hide" || sub === "posts/upload/delete") && req.method === "POST") {
     if(!me.owner && !me.scheduleOwn)return json(403,{error:"Calendar permission required."});
     const body = await readBody(req,4096);
+    if (sub === "posts/upload/delete") return json(200, await P.deleteDraft(store(),body,now,me,assertDraftIdle));
     return json(200, sub === "posts/planner" ? await savePlanner(store(),body,me) : await P.hideTransfer(store(),body,now,me));
   }
   if (sub === "posts/upload/begin" && req.method === "POST") {

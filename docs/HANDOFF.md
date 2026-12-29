@@ -1,5 +1,9 @@
 # Handoff: where HQ is and what's next (read this first)
 
+**29 Dec 2026 · Delete an uploaded draft.** In Calendar → Drafts, choose **Delete** on a single video. Check the title, then choose **Delete draft**. Cancel and Escape leave it alone. Other selected videos stay selected. Dismiss still applies only to unfinished transfers.
+
+The uploader’s login, current files, caption, saved choices and booking status are checked before the draft is removed. An automatic upload stays read-only while scheduling. Deletion retires the upload ID and clears the video, poster, caption and any Short. An interrupted cleanup resumes on the next upload. The original source file is untouched.
+
 **28 Dec 2026 · Phone layouts in HQ.** Week keeps dates and the selected agenda together when space permits. New post uses a shorter video picker and scrolls the whole form on very short screens. All accounts returns to the row that opened a profile. Its return point lives in memory for one trip. Home and Phones keep reports and warnings visible, and Ads gives the page picker and visit filters room.
 
 Both stylesheets use the same compact touch conditions. Check the five sections and New post with a mouse at narrow and wide sizes when changing them. The Calendar, upload, caption and phone services are unchanged. HQ asset stamp `329856fe6d2d`.

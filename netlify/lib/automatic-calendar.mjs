@@ -234,6 +234,20 @@ const application = (job,i) => parts(job.batch)+"apply/"+i;
 const outcomes = (s,job) => Promise.all(job.items.map((_,i) => get(s,outcome(job,i))));
 const schedule = async s => (await get(s,F.POSTS))?.items || [];
 const active = p => !["cancelled","removed"].includes(p.status);
+
+// Read-only guard for deleting a draft. An accepted Upload & plan can still
+// own the video before Calendar takes it, even while Codex is writing.
+export async function assertDraftIdle(s,r) {
+  const batch = r.planner.batch;
+  const [posts,job] = await Promise.all([schedule(s),
+    r.autoCaption && uuid.test(batch) ? get(s,open(batch)) : null]);
+  if (posts.some(p => p.edit === r.name && active(p)))
+    fail("This video has posts in Calendar and can’t be deleted.");
+  const index = job?.items.findIndex(item => item.name === r.name) ?? -1;
+  if (index >= 0 && (await get(s,outcome(job,index)))?.status !== "attention")
+    fail("HQ is scheduling this video. Check Calendar before deleting it.");
+}
+
 const recorded = (job,i,pick,posts) => job.accounts.every(account => posts.some(p =>
   p.edit === job.items[i].name && p.account === account && p.day === pick.day && active(p) &&
   p.captionVersion === pick.captionVersion && p.captionSource === "codex" &&
