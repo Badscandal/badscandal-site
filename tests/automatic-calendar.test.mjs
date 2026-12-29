@@ -13,7 +13,9 @@ const route = "posts/auto-plan";
 const start = "2026-12-10";
 const editor = { id:"u0000000001", name:"Test editor", role:"admin", scheduleOwn:true, pv:1, hash:"fixture" };
 const voice = i => i % 2 ? "first" : "general";
-const caption = i => (i % 2 ? "my" : "the") + " favourite scene " + (i + 1) + " #film #closeup";
+/* 29 Dec 2026: Codex still sends tags here, and HQ keeps only the description (Luke types the hashtags) */
+const written = i => (i % 2 ? "my" : "the") + " favourite scene " + (i + 1) + " #film #closeup";
+const caption = i => written(i).replace(/ #film #closeup$/, "");
 
 async function ok(request) {
   const res = await request, data = await res.json();
@@ -60,7 +62,7 @@ async function setup(count = 1, { pace = 1, auto = true, user = "owner", pins = 
   const list = () => request("posts");
   const summary = async () => (await list()).automatic.find(x => x.batch === batch);
   const tick = (at = NOW) => runAutomatic(s, { auth:() => people, now:() => at, titles:{}, limit:3 });
-  const answer = (i, version = items[i].captionRequest, text = caption(i)) => {
+  const answer = (i, version = items[i].captionRequest, text = written(i)) => {
     const { name, sha256 } = items[i];
     return ok(send("captions/library/answer", { name, sha256, version, caption:text, frames:8, provider:"codex" }, "worker"));
   };
@@ -463,7 +465,7 @@ test("The caption worker books without a browser and an idle poll recovers a mis
         // Use the fixture's handler without an after callback for the final reply.
         await x.answer(i);
       } else {
-        await ok(send("captions/library/answer", { ...job, provider:"codex", frames:8, caption:caption(i) }, true));
+        await ok(send("captions/library/answer", { ...job, provider:"codex", frames:8, caption:written(i) }, true));
         await drain();
       }
     }

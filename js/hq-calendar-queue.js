@@ -250,7 +250,7 @@
       check(job);
       const saved = list?.items.find(it => it.id === name && it.own && it.canResumeBooking);
       const original = saved && saved.shortStatus !== "check" && (!row.sha256 || saved.sha256 === row.sha256)
-        && (!row.planner || Object.keys(row.planner).every(k => row.planner[k] === saved.planner?.[k]));
+        && (!row.planner || Object.keys(row.planner).every(k => JSON.stringify(row.planner[k]) === JSON.stringify(saved.planner?.[k])));
       if (original && (row.short ? saved.shortSha256 === row.shortSha256 : saved.draft)) {
         row.id = name;
         row.planner = saved.planner;
@@ -338,7 +338,9 @@
       report(job, "checking", { progress: 100 });
       check(job);
       job.pending = true;
-      const body = short ? { name, sha256 } : { name, revision: row.revision, codex: true, calendar: true };
+      // 29 Dec 2026: "Write it myself" sends nothing to Codex; the draft waits for the uploader's description.
+      const body = short ? { name, sha256 } : { name, revision: row.revision, calendar: true,
+        ...(row.planner?.captionMode === "manual" ? { manual: true } : { codex: true }) };
       // Check intent at commit, since planning can stop while a piece is in flight.
       // This only binds the caption to its upload. Registration is a separate step.
       const batch = fresh && !part.resumed && autoBatch?.();

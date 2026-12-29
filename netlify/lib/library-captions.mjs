@@ -4,6 +4,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
 import { EditsError } from "./edits.mjs";
 import { isVoice, mayReadUpload } from "./upload-planner.mjs";
+import { stripHashtags } from "./hashtags.mjs";
 
 const PREFIX = "library-drafts/";
 const VIDEO = /^up[a-z0-9]{6,22}$/;
@@ -28,8 +29,11 @@ export function stripStock(cap) {
 // The uploader may use other symbols. Warn them in Ready without rewriting.
 const operatorCheck = value => Array.from(value).some(ch =>
   (ch.codePointAt(0)>0xffff && !"💋🔥😏🖤🌙".includes(ch)) || /[\u200d\ufe0e\ufe0f\ud800-\udfff]/u.test(ch));
+/* 29 Dec 2026 (Luke: "for hashtags i want to be able to write those always"): a Codex/Claude draft is the description
+   only. Any hashtag it still writes is taken out here; the post's hashtags come from Luke's own box. */
 function text(value,auto=false) {
-  const clean = typeof value==="string" ? stripStock(value.replace(/\r\n?/g,"\n")) : "";
+  const raw = typeof value==="string" ? value.replace(/\r\n?/g,"\n") : "";
+  const clean = stripStock(auto ? stripHashtags(raw) : raw);
   if(!clean || clean.length>(auto?280:2200) || /[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(clean))
     fail("Enter a caption of up to "+(auto?280:2200)+" characters.",400);
   if(auto && (operatorCheck(clean) || (clean.match(/[💋🔥😏🖤🌙]/gu)||[]).length>1))
@@ -43,21 +47,16 @@ function text(value,auto=false) {
 // next choice before the worker polls. Legacy jobs keep their original shape.
 const voiceOf = d => isVoice(d?.voice) ? {voice:d.voice} : {};
 // English creator and fan captions share the same writer. Check its line
-// separately from the hashtags so #MyLook can't pass as first-person copy.
+// without hashtags so #MyLook can't pass as first-person copy. Hashtags are
+// no longer the writer's job (29 Dec 2026), so they are not checked here.
 const speaker = /(?<![\p{L}\p{N}_])(?:i|me|my|mine|myself|im|ive|imma)(?![\p{L}\p{N}_])/iu;
 const pluralSpeaker = /(?<![\p{L}\p{N}_])(?:we|us|our|ours|ourselves)(?![\p{L}\p{N}_])/iu;
-const genericTags = new Set(["ad","sponsored","paidpartnership","aigenerated","fy","fyp","viral","viralvideo",
-  "foryou","foryoupage","explorepage","trending","followme","likeforlike"]);
 function checkSuggestion(caption,voice) {
   const line=caption.replace(/#\S+/gu,"");
   const first=speaker.test(line);
   if(voice==="first" ? !first : first || pluralSpeaker.test(line))return voice==="first" ?
     "This draft still needs a first-person caption. Choose Rewrite or write your own." :
     "This draft still speaks in the first person. Choose Rewrite or write your own.";
-  const tags=Array.from(caption.matchAll(/(?<!\S)#([\p{L}\p{N}][\p{L}\p{N}_]{1,39})(?=\s|$)/gu),m=>m[1].toLowerCase());
-  if(tags.length<2 || tags.length!==(caption.match(/#/g)||[]).length ||
-     new Set(tags).size!==tags.length || tags.some(tag=>genericTags.has(tag)))
-    return "Choose Rewrite or write your own caption with two or three distinct, relevant hashtags.";
   return "";
 }
 function current(d) {
@@ -94,6 +93,12 @@ export async function begin(store,r,now) {
   if(!valid(r)||r.state!=="uploading")gone();
   return queue(store,r,now,r.planner?.voice);
 }
+/* 29 Dec 2026: "Write it myself" in New post: no request goes to the Mac. The draft waits for the uploader's own
+   description (Save); Rewrite still asks Codex later. Nothing can be scheduled until it is saved. */
+export function manual(r,now) {
+  if(!valid(r)||r.state!=="uploading")gone();
+  return {state:"manual",version:id(),updatedAt:now,...voiceOf({voice:r.planner?.voice})};
+}
 function pending(r,ref) {
   return ready(r,ref.name) && r.sha256===ref.sha256 && r.libraryCaption?.state==="pending" &&
     r.libraryCaption.version===ref.version;
@@ -125,7 +130,8 @@ export async function waiting(store,now,titles={}) {
       continue;
     }
     result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":ownCategory(r)||r.group,
-      song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!(r.libraryCaption.previous||r.libraryCaption.retryOf),...voiceOf(r.libraryCaption)});
+      song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!(r.libraryCaption.previous||r.libraryCaption.retryOf),
+      hashtags:false,...voiceOf(r.libraryCaption)});
     if(result.length>=2)break;
   }
   return result;
@@ -165,10 +171,14 @@ export async function answer(store,b,now) {
       problem=reasons[b.error];
     } else {
       if(!Number.isInteger(b.frames)||b.frames<1||b.frames>8)fail("Check how many frames were used.",400);
-      caption=text(b.caption,true);
+      // 29 Dec 2026: a reply that was only hashtags is a failed draft (one retry, then an error in Ready), never a
+      // refusal that leaves the request pending for the worker to answer the same way again.
+      const onlyTags=typeof b.caption==="string" && !!b.caption.trim() && !stripHashtags(b.caption);
+      if(!onlyTags)caption=text(b.caption,true);
       // Replies saved before the worker upgrade had no provider. Preserve their provenance on replay.
       if((calendar || Object.hasOwn(b,"provider")) && b.provider!=="codex")fail("Unknown caption provider.",400);
-      if(d.previous?.text?.toLowerCase()===caption.toLowerCase()) {
+      if(onlyTags)problem="The draft was only hashtags. Choose Rewrite or write the description yourself.";
+      else if(d.previous?.text?.toLowerCase()===caption.toLowerCase()) {
         if(!calendar)fail("Write a different caption.",400);
         problem="Codex repeated the previous caption. Choose Rewrite, Undo or write your own.";
       } else if(calendar)problem=checkSuggestion(caption,d.voice);

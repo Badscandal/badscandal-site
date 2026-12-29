@@ -140,7 +140,7 @@ export async function chunk(store, name, i, bytes, given, now, revision) {
 }
 
 /* POST upload/commit {name}: every piece in, then the whole file is read back and hashed. Only then "ready". */
-export async function commit(store, body, now, revision, captionOwner) {
+export async function commit(store, body, now, revision, captionOwner, ownWords = false) {
   const name = okName(body && body.name);
   const rec = await store.get(recKey(name), { type: "json" }).catch(() => null);
   if (!rec) {
@@ -176,7 +176,8 @@ export async function commit(store, body, now, revision, captionOwner) {
   /* pieces of an older try beyond this file's end go */
   const extra = ((await store.list({ prefix: "postpart/" + name + "/" })).blobs || []).map((x) => x.key).filter((k) => Number(k.split("/").pop()) >= rec.chunks);
   await Promise.all(extra.map((k) => store.delete(k).catch(() => {})));
-  const draft = captionOwner && rec.own && rec.by===captionOwner ? await Drafts.begin(store,rec,now) : null;
+  /* 29 Dec 2026: "Write it myself" starts a draft that waits for the uploader's words; nothing goes to the Mac */
+  const draft = captionOwner && rec.own && rec.by===captionOwner ? (ownWords ? Drafts.manual(rec,now) : await Drafts.begin(store,rec,now)) : null;
   const done = await mutate(store, recKey(name), null, (cur) => {
     if (!cur || cur.state !== "uploading" || cur.sha256 !== rec.sha256) return { skip: true, value: cur };
     if (cur.planner && (!draft || cur.transferHidden || staleOwn(cur,now))) transferChanged();
@@ -197,7 +198,7 @@ export async function commit(store, body, now, revision, captionOwner) {
     fail("The Library changed as the video was being saved. Check Ready.",409,"changed");
   return {ok:true,state:done.state,fileName:done.fileName,
     ...(draft && done.libraryCaption?.version!==draft.version ? {already:true} :
-      draft && done.planner ? {captionRequest:draft.version} : {})};
+      draft && done.planner && !ownWords ? {captionRequest:draft.version} : {})};
 }
 
 /* ---------- a person's own video, straight into the Library (8 Dec 2026, Accounts v3) ----------
@@ -556,14 +557,15 @@ export async function commitOwn(store, body, now, by, me) {
   if ((body.revision ?? 0) !== (rec.uploadRevision || 0))
     fail("This upload changed in another tab. Check the category and confirm again.",409,"changed");
   // Older cached upload forms used the original opt-in field. Both request the same Mac queue.
-  const draft=body.codex===true || (body.codex===undefined && body.claude===true);
+  const ownWords=body.codex!==true && body.manual===true && !!rec.planner;
+  const draft=body.codex===true || (body.codex===undefined && body.claude===true) || ownWords;
   if(draft && (!by||rec.by!==by))fail("Only the uploader can request this draft.",403,"forbidden");
   if(rec.planner && !draft) fail("Request a Codex caption to finish this Calendar upload.");
   const autoBatch = body.autoBatch;
   if (autoBatch !== undefined && (!me || !rec.planner || body.codex !== true || body.calendar !== true ||
       !autoBatch || autoBatch !== rec.planner.batch || rec.planner.version !== 1 || !mayPlan(rec,me)))
     fail("Check the selected uploads before scheduling.",409,"changed");
-  const out = await commit(store, { name: rec.name, calendar:!!rec.planner || body.calendar===true, autoBatch }, now, rec.uploadRevision || 0, draft?by:null);
+  const out = await commit(store, { name: rec.name, calendar:!!rec.planner || body.calendar===true, autoBatch }, now, rec.uploadRevision || 0, draft?by:null, ownWords);
   /* a camera-roll MOV keeps its own ending (commit names every file .mp4) */
   if (rec.type === "video/quicktime" && !out.already) {
     const done = await mutate(store, recKey(rec.name), null, (cur) => { if (!cur || cur.state !== "ready" || !/\.mp4$/.test(cur.fileName || "")) return { skip: true, value: cur }; cur.fileName = cur.fileName.replace(/\.mp4$/, ".mov"); return { value: cur }; }).catch(() => null);

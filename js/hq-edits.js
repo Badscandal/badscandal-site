@@ -2347,6 +2347,7 @@
     if (bits.length) h += '<p class="dmeta">' + esc(bits.join(" · ")) + "</p>";
     if (x.text && x.source !== "hq" && !(x.kind === "health" && word !== pill[1] && pill[1] === "Completed")) h += '<p class="dmeta">' + esc(statusWords(x.text)) + "</p>";
     if (r && r.caption) h += '<p class="fmcap"><small class="fmcapl">' + esc(PL_WORD[platOf(r)] || "") + " caption</small> " + esc(r.caption) + (displayOwner(r.captionBy) ? ' <small class="dmeta">by ' + esc(r.captionBy) + "</small>" : "") + "</p>";
+    if (r && r.hashtags) h += '<p class="fmcap fmtags"><small class="fmcapl">Hashtags</small> ' + esc(r.hashtags) + "</p>";
     if (r && r.note && r.note !== x.text) h += '<p class="dmeta">' + esc(statusWords(r.note)) + "</p>";
     if(r && r.stats && r.stats.avgWatchSec!=null) h+='<p class="dmeta">'+esc(r.stats.avgWatchSec)+"s average watch time</p>";
     if (r && r.stats) h += '<p class="dmeta">' + (r.stats.views==null?"—":esc(fNum(r.stats.views))) + " views · " + (r.stats.likes==null?"—":esc(fNum(r.stats.likes))) + " likes · " + (r.stats.comments==null?"—":esc(fNum(r.stats.comments))) + " comments · " + (r.stats.shares==null?"—":esc(fNum(r.stats.shares))) + " shares · " + (r.stats.saves==null?"—":esc(fNum(r.stats.saves))) + " saves</p>";
@@ -2408,6 +2409,7 @@
     if (m.status === "done") return '<p class="dmeta">' + (m.type === "archive" ? "Archived" : "Deleted") + " on the phone" + (m.doneAt ? " " + esc(dayWord(fDay(m.doneAt))) + " " + esc(fTime(m.doneAt)) : "") + ".</p>";
     return '<p class="ednote edwarn">' + w + " failed" + (m.why ? ": " + esc(m.why) : "") + ".</p>";
   }
+  function hasTag(text) { return /(^|\s)#[\p{L}\p{N}_]*\p{L}/u.test(String(text || "")); }
   /* one schedule row: the time, what, the account, its status; a post's caption and the person's buttons */
   function schedRowHtml(r, oneAcc, inAgenda) {
     if (r.kind === "youtube") return ytRowHtml(r, oneAcc, inAgenda);
@@ -2421,8 +2423,15 @@
     if (!inAgenda && issue) h += calReasonHtml(r);
     if (r.kind === "post") {
       /* each app has its own post item and its own caption (Pamba round 2: said plainly) */
-      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label><div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
-      else h += '<p class="fmcap">' + (r.caption ? '<small class="fmcapl">' + esc(pl) + " caption</small> " + esc(r.caption) + ' <small class="dmeta">' + (displayOwner(r.captionBy) ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Preparing the caption for ' + esc(pl) + "…" + (r.captionError ? " (last try: " + esc(statusWords(r.captionError,"Caption needs review")) + ")" : "") + "</span>" : "") + "</p>";
+      /* 29 Dec 2026 (Luke: "we should always control the hashtags"): the caption is the description; the hashtags are
+         Luke's own, kept apart, and the farm types them after it. Old posts without hashtags show as they always did. */
+      if (state.fEdit === r.id) h += '<form class="fmcapedit" data-fmcapform="' + id + '"' + (r.caption ? "" : ' data-fmcapnone="1"') + '><label class="fmfld">' + esc(pl) + ' caption<textarea id="fmCapIn" maxlength="2200" rows="3">' + esc(r.caption || "") + '</textarea></label>' +
+        '<label class="fmfld">Hashtags <small class="dmeta">typed after the description, like #movieedit #scene</small><input id="fmTagsIn" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" value="' + esc(r.hashtags || "") + '"></label>' +
+        '<div class="edacts"><button type="submit" class="edok"' + (busy ? " disabled" : "") + '>Save caption</button><button type="button" class="copybtn" data-fmcapx="1">Cancel</button></div></form>';
+      else h += '<p class="fmcap">' + (r.caption ? '<small class="fmcapl">' + esc(pl) + " caption</small> " + esc(r.caption) + ' <small class="dmeta">' + (displayOwner(r.captionBy) ? "by " + esc(r.captionBy) : "") + "</small>" : r.status === "needs_caption" ? '<span class="dmeta">Preparing the caption for ' + esc(pl) + "…" + (r.captionError ? " (last try: " + esc(statusWords(r.captionError,"Caption needs review")) + ")" : "") + "</span>" : "") + "</p>" +
+        (r.hashtags ? '<p class="fmcap fmtags"><small class="fmcapl">Hashtags</small> ' + esc(r.hashtags) + "</p>" :
+          r.hq && waiting && !r.frozen && !hasTag(r.caption) ? '<p class="dmeta">No hashtags on this post. Edit caption to add yours.</p>' : "") +
+        (r.tagsLeft && waiting ? '<p class="dmeta">' + esc(r.tagsLeft) + "</p>" : "");
       h += optLine(r);
       if (r.ranAt && r.ranAt !== r.at) h += '<p class="dmeta">The phone was busy: it went at ' + esc(fTime(r.ranAt)) + ".</p>";
       if (!issue && r.note) h += '<p class="dmeta">' + esc(statusWords(r.note)) + "</p>";
@@ -3270,7 +3279,7 @@
       '<label>TikTok time<input type="time" data-pw-input="time" value="'+esc(c.time)+'"'+off+'></label></div>'+
       (c.slotKey?'<div id="pwSlots" aria-live="polite">'+slotPanel(c,off)+'</div>':'<small>'+esc(fz().replace("_"," "))+' · Choose a group and date to see available times.</small>')+
       (it&&it.hers?'<label class="pw-ig"><input type="checkbox" data-pw-input="rights"'+(c.rights?" checked":"")+'> I have permission to publish this footage.</label>':"")+
-      (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Codex will use up to 8 frames and the category to draft your caption and hashtags. You can edit them before scheduling.</p>':"")+
+      (it?'<div id="post-'+id+'">'+draftHtml(it)+'</div>':!c.id?'<p>Codex will use up to 8 frames and the category to draft your description. You add the hashtags. You can edit both before scheduling.</p>':"")+
       (u.text?'<div role="status">'+esc(u.text)+'</div>':"")+(msg?'<div role="status" class="pw-info">'+esc(msg)+'</div>':"")+
       '</div></div><footer><button type="button" data-pw-close'+off+'>'+(c.id?"Keep in Ready":"Cancel")+'</button>'+
       (u.busy&&!u.last?'<button type="button" data-pw-pause'+(u.pause?" disabled":"")+'>Pause</button>':"")+
@@ -4231,8 +4240,12 @@
     }
     if (f.hasAttribute("data-fmcapform")) {
       ev.preventDefault();
-      var id = f.getAttribute("data-fmcapform"), c = $("fmCapIn");
-      fAct("farm/caption", { item: id, caption: c ? c.value : "" }, id, "✓ Caption saved.");
+      var id = f.getAttribute("data-fmcapform"), c = $("fmCapIn"), tg = $("fmTagsIn");
+      var words = c ? c.value.trim() : "", tags = tg ? tg.value : "";
+      /* no description yet (Codex still writing it): save just the hashtags. A description Luke cleared goes to
+         farm/caption, which says to write one or press New caption. */
+      if (!words && f.hasAttribute("data-fmcapnone")) fAct("farm/hashtags", { item: id, hashtags: tags }, id, "✓ Hashtags saved.");
+      else fAct("farm/caption", { item: id, caption: words, hashtags: tags }, id, "✓ Caption saved.");
       return;
     }
     if (f.hasAttribute("data-fmmoveform")) {

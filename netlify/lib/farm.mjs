@@ -35,6 +35,26 @@ import * as P from "./posts.mjs";
 import { stripStock, snapshot as draftSnapshot } from "./library-captions.mjs";
 import * as T from "./totals.mjs";
 import {readReleases as readShorts} from "./yt-release.mjs";
+import * as H from "./hashtags.mjs";
+
+/* 29 Dec 2026: a booking's hashtags. Each account takes the set saved for it on the upload (New post: planner.hashtags,
+   "" = Luke cleared it for this post), else the set last used on that account. A Codex/Claude description never keeps
+   hashtags of its own once Luke's are there. */
+export function tagsFor(rec, accountId, last) {
+  const saved = rec && rec.planner && rec.planner.hashtags;
+  const own = saved && typeof saved === "object" && Object.hasOwn(saved, accountId) ? saved[accountId] : undefined;
+  const raw = typeof own === "string" ? own : (last && last[accountId]) || "";
+  const p = H.parseHashtags(raw);
+  return p.over ? "" : p.text;
+}
+function withTags(snap, rec, accountId, last) {
+  const tags = tagsFor(rec, accountId, last), out = { ...snap };
+  if (!tags) return out;
+  out.hashtags = tags;
+  if (out.caption && ["codex", "claude"].includes(out.captionSource)) out.caption = H.stripHashtags(out.caption) || out.caption;
+  return out;
+}
+const tagSets = (items) => Object.fromEntries(items.filter((p) => p && p.hashtags).map((p) => [p.account, p.hashtags]));
 
 export const SETTINGS = "farm/settings.json";
 export const STATE = "farm/state.json";
@@ -825,7 +845,7 @@ export async function sync(store, body, now) {
         continue; // An inconclusive read must not stop unrelated work.
       }
     }
-    const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: stripStock(it.caption),
+    const p = { item: it.id, account: it.account, edit: it.edit, at: it.at, caption: H.farmCaption(it, stripStock),
       file: phoneFile(it, rec) };
     if (it.coverSec != null) p.coverSec = it.coverSec;
     // The phone publishes media and captions only. Legacy comments stay in history.
@@ -924,6 +944,17 @@ export async function filePart(store, edit, i) {
 }
 
 /* ---------- Luke's side ---------- */
+/* what the phone types, and a sentence when some of Luke's hashtags don't fit (29 Dec 2026) */
+function sentOf(p) {
+  const parts = H.farmParts(p, stripStock), tagsLeft = H.leftOffWords(parts, p.platform || String(p.account || "").split(":")[0]);
+  return { sent: parts.text, ...(tagsLeft ? { tagsLeft } : {}) };
+}
+/* Luke is typing the description or the hashtags: over the app's caption limit together is his to fix now */
+function fitsOrFail(it) {
+  const parts = H.farmParts(it, stripStock);
+  if (parts.why === "length") fail("The description and hashtags are over " + (H.CAPTION_LIMIT[it.platform] || 2200) + " characters together. Shorten the description or use fewer hashtags.");
+  return parts;
+}
 function schedRows(all, now) {
   const tz = all.settings.timezone;
   const rows = [];
@@ -931,6 +962,7 @@ function schedRows(all, now) {
   const marks = new Set((all.commands || []).filter((c) => c && c.type === "mark_posted").map((c) => c.item));
   for (const [acc, items] of Object.entries(all.state.schedule || {})) for (const s of items || []) if (!((s.kind === "post" || s.kind === "story") && hq.has(s.id))) rows.push({ ...s, account: acc });
   for (const p of all.posts) rows.push({ id: p.id, account: p.account, platform: p.platform || String(p.account).split(":")[0], kind: "post", at: p.at || 0, day: p.day || (p.at ? dayOf(p.at, tz) : ""), status: p.status, edit: p.edit, caption: p.caption || "",
+    hashtags: p.hashtags || "", ...sentOf(p),
     captionBy: p.captionBy || "", captionError: p.captionError || "", frozen: !captionEditable(p, now), ranAt: p.ranAt || 0,
     postUrl: p.postUrl || "", note: OPEN.includes(p.status) && (p.nowPending || p.nowHeld) ?
       (p.status === "in_progress" ? "The phone has started. Check the original run before taking action." : p.nowPending ? "Post now was interrupted. Check the phone, then cancel this booking if it has not started." :
@@ -1018,8 +1050,11 @@ export async function overview(store, now) {
   const acts = await Promise.all(all.settings.accounts.map((a) => store.get(actKey(a.id), { type: "json" }).catch(() => null).then((d) => list(d).slice(0, ACT_ALL))));
   /* 8 Dec 2026 (Accounts v3, the Activity view across every account, like Pamba's): the newest rows of each account */
   const activity = acts.flat().sort((x, y) => y.at - x.at).slice(0, ACT_ALL_MAX).map((x) => ({ ...x, shots: (x.shots || []).map((s) => ({ id: s, url: "/api/edits/farm/shot/" + s })) }));
+  const lastTags = await H.readLast(store);
   const accounts = all.settings.accounts.map((a, i) => {
     const row = accountRow(a, all, names, acts[i]);
+    /* 29 Dec 2026: New post starts each account's hashtags box with the set it last used */
+    row.lastHashtags = lastTags[a.id] || "";
     if (a.platform === "tiktok" && a.page && a.enabled !== false && !a.paused && !a.trackOnly && row.status === "posting" && a.posting?.on) {
       // Preview only. Use a deterministic picker so refreshes do not move the message.
       const slot = nextSlot(a,accStatus(all.state,a.id),all.posts,all.settings,now,null,()=>0.5);
@@ -1178,7 +1213,7 @@ export async function releaseHeld(store, pageId, accountId, now, rand = Math.ran
   const all = await readAll(store, true);
   const acc = all.settings.accounts.find((a) => a.id === accountId);
   if (!acc || !acc.enabled || !runsHere(acc, page)) return [];
-  const made = [];
+  const made = [], lastTags = await H.readLast(store);
   await mutate(store, POSTS, { items: [] }, (doc) => {
     made.length = 0;
     const items = list(doc);
@@ -1193,6 +1228,15 @@ export async function releaseHeld(store, pageId, accountId, now, rand = Math.ran
       const it = { id: newId("s", now, rand), account: acc.id, platform: "youtube", page: page.id, edit: rec.name, day: slot.day, at: slot.at,
         caption: words ? words.caption : "", status: words ? "scheduled" : "needs_caption", ...(words && words.captionBy ? { captionBy: words.captionBy } : {}),
         createdAt: now, by: BY, heldFrom: Number(rec.taken.at) || 0 };
+      /* 29 Dec 2026: the channel's own hashtags (saved on the upload, else its last set), else its group's */
+      /* "" saved for the channel on the upload = Luke cleared it: no fallback to the group's tags then */
+      const savedYt = rec && rec.planner && rec.planner.hashtags && typeof rec.planner.hashtags === "object" && Object.hasOwn(rec.planner.hashtags, acc.id);
+      const ytTags = tagsFor(rec, acc.id, lastTags) || (!savedYt && words && words.hashtags) || "";
+      if (ytTags) {
+        it.hashtags = ytTags;
+        /* a Codex/Claude description never keeps hashtags of its own once Luke's are there */
+        if (it.caption && ["Codex", "Claude"].includes(it.captionBy)) it.caption = H.stripHashtags(it.caption) || it.caption;
+      }
       /* a Calendar booking remembers its whole group: the Short joins it */
       if (tt.some((p) => p.calendarAccounts !== undefined)) {
         const group = tt.map((p) => p.account).concat(acc.id).sort();
@@ -1406,7 +1450,7 @@ function nowGroup(posts, edit) {
 }
 function reviewVersion(row) {
   return calDigest([row.id, row.edit, row.account, row.page, row.status, row.at, row.caption,
-    row.coverSec, row.postNow?.at, row.updatedAt]);
+    row.coverSec, row.postNow?.at, row.updatedAt, ...(row.hashtags ? [row.hashtags] : [])]);
 }
 function checkNowTargets(targets, accounts, all, rows, edit) {
   if (!Array.isArray(targets) || targets.length !== accounts.length || !targets.length) nowChanged();
@@ -1430,7 +1474,7 @@ function isReviewed(p) {
   return !!(p.nowContent || p.nowBinding || p.nowPending || p.nowCommand || p.nowShorts);
 }
 function nowContent(p) {
-  return calDigest([p.id, p.at, p.day, p.coverSec, p.caption, p.postNow?.at]);
+  return calDigest([p.id, p.at, p.day, p.coverSec, p.caption, p.postNow?.at, ...(p.hashtags ? [p.hashtags] : [])]);
 }
 function nowBinding(p, all, rec) {
   const a = all.settings.accounts.find(x => x.id === p.account);
@@ -1837,6 +1881,7 @@ async function autopostTo(store, b, name, picked, all, now, titles, rand) {
   return autopostMake(store, b, name, accs, page, accs.filter((a) => a.page === page).map((a) => a.platform), all, now, titles, rand, opts, wantDay);
 }
 async function autopostMake(store, b, name, accs, page, takeFor, all, now, titles, rand, opts, wantDay) {
+  const last = await H.readLast(store);
   for (const a of accs) {
     const clash = all.posts.find((p) => p.edit === name && p.platform === a.platform && counted(p));
     if (clash) fail(clash.account === a.id ? "It is already queued for " + accLabel(a.id, all.settings.accounts) + "." : "It is already going to " + accLabel(clash.account, all.settings.accounts) + ": the same edit never goes on two " + B.PLATFORM_LABEL[a.platform] + " accounts.", 409, "same-edit");
@@ -1864,7 +1909,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       slot = { day: wantDay, at };
     } else slot = nextSlot(a, accStatus(all.state, a.id), items, all.settings, after, null, rand);
     if (!slot) continue;
-    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, ...draftSnapshot(rec,b), createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
+    const it = { id: newId("s", now, rand), account: a.id, platform: a.platform, page: takeFor ? a.page : page, edit: name, day: slot.day, at: slot.at, ...withTags(draftSnapshot(rec,b), rec, a.id, last), createdAt: now, by: BY, ...(wantDay && !made.length ? { dayOnly: true } : {}) };
     if (opts.coverSec != null) it.coverSec = opts.coverSec;
 
     items.push(it); made.push(it);
@@ -1889,6 +1934,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
       });
       const out = await saveNow(store, all, made, b.nowTargets, now, str(b.by, 40), true,
         { ...rec, taken: claim.taken });
+      await H.remember(store, tagSets(made), now).catch(() => {});
       return { ...out, now: true, edit: name };
     } catch (err) {
       if (!taken) throw err;
@@ -1907,6 +1953,7 @@ async function autopostMake(store, b, name, accs, page, takeFor, all, now, title
     await P.take(store, { name, page, by: BY }, now, titles || {}, { ...(takeFor?{platforms:takeFor}:{}), ...(rec.libraryCaption||rec.own?{expected:rec}:{}),shortHash:shortPair?.shortHash });
   }
   await mutate(store, POSTS, { items: [] }, (doc) => ({ replace: { items: list(doc).concat(made) } }));
+  await H.remember(store, tagSets(made), now).catch(() => {});
   return { ok: true, edit: name, items: made };
 }
 
@@ -2157,7 +2204,8 @@ async function calendarInput(store,b,now,doc,hold,scheduler){
         fail("Pick accounts that accept this type of video in Accounts.",409,"locked");
     }
   }
-  return {all,pages,presets,protectedEdits,records,adding,accounts,options,scheduler};
+  const lastTags=adding?await H.readLast(store):{};
+  return {all,pages,presets,protectedEdits,records,adding,accounts,options,scheduler,lastTags};
 }
 
 async function calReview(store,ctx,plan){
@@ -2232,7 +2280,7 @@ function calendarBuild(ctx,b,now,posts){
     return "";
   }
   const moving=adding?accounts.map(a=>({edit,account:a.id,platform:a.platform,page:a.page,
-      ...draftSnapshot(records.get(edit),b),by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
+      ...withTags(draftSnapshot(records.get(edit),b),records.get(edit),a.id,ctx.lastTags),by:BY,...(options.coverSec!=null?{coverSec:options.coverSec}:{})})):group(edit);
   if(adding){
     if(!moving.every(active))return reject("locked","Check each selected account and phone first.");
     if(protectedEdits.has(edit)||group(edit).length)return reject("same-edit","This video already has a booking or an upload.");
@@ -2451,7 +2499,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
   const hold=taken?{taken,ready:ctx.records.get(b.edit)}:null;
   // A read failure before a write or a definite version conflict is reversible.
   // A lost write reply requires reconciliation, even if a later read looks empty.
-  let uncertain=false;
+  let uncertain=false,booked=[];
   const conditional={
     getWithMetadata:(...args)=>store.getWithMetadata(...args),
     setJSON:async(...args)=>{
@@ -2477,6 +2525,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
       next.push({...p,id,createdAt:now});
     }
     const summary=plan.changes.some(x=>x.kind==="new")?"Scheduled for "+b.day+".":"Moved to "+b.day+".";
+    booked=changed.filter(x=>!x.id);
     return {replace:{...doc,items:next},value:{...plan,summary,applied:true}};
   }).catch(e=>{
     if(!taken||uncertain)throw e;
@@ -2498,6 +2547,7 @@ export async function calendar(store,body,now,apply=false,titles={},scheduler=nu
     // putBack changes the Library history included in the revision.
     if(result.ok)return {...await calendar(store,b,now,false,titles,scheduler),stale:true};
   }
+  if(result.applied)await H.remember(store,tagSets(booked),now).catch(()=>{});
   return result;
 }
 
@@ -2516,8 +2566,9 @@ export async function waitingCaptions(store, now, max = 10) {
   for (const p of want) {
     const [rec, d] = await Promise.all([store.get("post/" + p.edit + ".json", { type: "json" }).catch(() => null), store.get("decision/" + p.edit + ".json", { type: "json" }).catch(() => null)]);
     const pg = pages.find((x) => x.id === p.page);
-    const avoid = items.filter((x) => x.account === p.account && x.caption && x.id !== p.id).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 10).map((x) => x.caption);
-    out.push({ item: p.id, platform: p.platform, account: p.account, edit: p.edit,
+    const avoid = items.filter((x) => x.account === p.account && x.caption && x.id !== p.id).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 10).map((x) => H.stripHashtags(x.caption)).filter(Boolean);
+    /* 29 Dec 2026: Codex writes the description only; Luke types the hashtags (hashtags: false) */
+    out.push({ item: p.id, platform: p.platform, account: p.account, edit: p.edit, hashtags: false,
       recipe: { song: (rec && rec.song) || "", film: (rec && rec.film) || "", style: (rec && (rec.group || rec.line)) || "", vibe: (rec && rec.tone) || (d && d.vibe) || "", lang: (d && d.lang) || (rec && rec.lang) || "" },
       niche: pg ? B.shownName(pg, hn) : "", avoid });
   }
@@ -2530,7 +2581,11 @@ export { stripStock };
 export async function captionAnswer(store, body, now) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item);
-  const caption = stripStock(str(b.caption, 2200)), error = str(b.error, 200);
+  /* 29 Dec 2026: whatever hashtags the writer still adds are taken out: they come from Luke only */
+  const raw = str(b.caption, 2200), caption = stripStock(H.stripHashtags(raw));
+  /* an answer that was only hashtags is a failed try (asked again after CAPTION_RETRY_MS), never a refusal the Mac
+     would repeat on every poll */
+  const error = str(b.error, 200) || (!caption && raw.trim() ? "Wrote only hashtags, no description." : "");
   if (!caption && !error) fail("A caption or an error, please.");
   return mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
@@ -2549,13 +2604,42 @@ export async function editCaption(store, body, now, by) {
   const b = body && typeof body === "object" ? body : {};
   const id = okItem(b.item), caption = stripStock(str(b.caption, 2200));
   if (!caption) fail("Write a caption, or press New caption.");
-  return mutate(store, POSTS, { items: [] }, (doc) => {
+  const tags = b.hashtags === undefined ? undefined : H.cleanHashtags(b.hashtags);
+  const out = await mutate(store, POSTS, { items: [] }, (doc) => {
     const items = list(doc), it = items.find((x) => x.id === id);
     if (!it) fail("That post isn't on the schedule.", 404);
     if (!captionEditable(it, now)) fail("Its caption is fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
     it.caption = caption; it.captionBy = by || "you"; delete it.captionSource; delete it.captionVersion; if (it.status === "needs_caption") it.status = "scheduled"; delete it.captionError; delete it.captionErrorAt; it.updatedAt = now;
-    return { replace: { items }, value: { ok: true, item: id, caption, status: it.status } };
+    if (tags !== undefined) { if (tags) it.hashtags = tags; else delete it.hashtags; }
+    fitsOrFail(it);
+    return { replace: { items }, value: { ok: true, item: id, caption, hashtags: it.hashtags || "", ...sentOf(it), status: it.status, account: it.account } };
   });
+  if (tags) await H.remember(store, { [out.account]: tags }, now).catch(() => {});
+  delete out.account;
+  return out;
+}
+/* POST farm/hashtags {item, hashtags} (29 Dec 2026): Luke's hashtags for one scheduled post, editable while its caption
+   is ("" = none on this post). The farm types the description, a blank line, then these. */
+export async function editHashtags(store, body, now) {
+  const b = body && typeof body === "object" ? body : {};
+  const id = okItem(b.item), tags = H.cleanHashtags(b.hashtags == null ? "" : b.hashtags);
+  const out = await mutate(store, POSTS, { items: [] }, (doc) => {
+    const items = list(doc), it = items.find((x) => x.id === id);
+    if (!it) fail("That post isn't on the schedule.", 404);
+    if (!captionEditable(it, now)) fail("Its hashtags are fixed now: it posts in under 10 minutes, or it already went.", 409, "frozen");
+    if ((it.hashtags || "") === tags) return { skip: true, value: { ok: true, item: id, hashtags: tags, ...sentOf(it), status: it.status, account: it.account } };
+    if (tags) it.hashtags = tags; else delete it.hashtags;
+    fitsOrFail(it);
+    it.updatedAt = now;
+    return { replace: { items }, value: { ok: true, item: id, hashtags: tags, ...sentOf(it), status: it.status, account: it.account } };
+  });
+  if (tags) await H.remember(store, { [out.account]: tags }, now).catch(() => {});
+  delete out.account;
+  return out;
+}
+/* GET farm/hashtags -> {accounts: {id: "#a #b"}} each account's last hashtags (New post starts with them) */
+export async function lastHashtags(store) {
+  return { ok: true, accounts: await H.readLast(store) };
 }
 export async function newCaption(store, body, now) {
   const id = okItem(body && body.item);
@@ -2831,7 +2915,7 @@ export async function removePost(store, body, now, by) {
     x.removal = { type, status: "requested", at: now, by: by || "" }; x.updatedAt = now;
     return { replace: { items }, value: { ...x } };
   });
-  const cmd = await command(store, { type, account: it.account, item: id, postUrl: it.postUrl || "", caption: it.caption || "", postedAt: it.postedAt || 0 }, now);
+  const cmd = await command(store, { type, account: it.account, item: id, postUrl: it.postUrl || "", caption: H.farmCaption(it, stripStock), postedAt: it.postedAt || 0 }, now);
   return { ok: true, item: id, type, command: cmd.id };
 }
 
@@ -3077,7 +3161,7 @@ export function sample(now) {
     { id: "swarm1", account: tt, kind: "warm", at: now + 2 * H + 15 * 60000, day: dayOf(now + 2 * H + 15 * 60000, tz), status: "scheduled" },
     { id: "swarm2", account: ig, kind: "warm", at: now + 3 * H, day: dayOf(now + 3 * H, tz), status: "scheduled" },
     { id: "swarmf", account: ig, kind: "warm", at: now - 7 * H, day: dayOf(now - 7 * H, tz), status: "failed", note: "The phone lost the app half way." },
-    post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait. #movieedits #romance", captionBy: "Codex", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
+    post("spost1", ig, 5, { status: "scheduled", edit: "sample-edit-1", caption: "Some loves are worth the wait.", hashtags: "#movieedits #romance", sent: "Some loves are worth the wait.\n\n#movieedits #romance", captionBy: "Codex", coverSec: 2.5, firstComment: "Which film is this? 👀", dayOnly: true }),
     post("spost2", ig, 26, { status: "needs_caption", edit: "sample-edit-2" }),
     { id: "sstory1", account: ig, platform: "instagram", kind: "story", at: now + 7 * H, day: dayOf(now + 7 * H, tz), status: "scheduled", fileType: "video/mp4", seconds: 14, hq: true, frozen: false, ranAt: 0, note: "", postUrl: "" },
     post("spost0", ig, -20, { status: "verified", edit: "sample-edit-0", postUrl: "https://www.instagram.com/reel/sample/", postedAt: now - 20 * H, verified: "verified", stats: st(9100, 640, 21, 44, 70) }),
