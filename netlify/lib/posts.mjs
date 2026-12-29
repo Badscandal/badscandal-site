@@ -136,6 +136,7 @@ export async function chunk(store, name, i, bytes, given, now, revision) {
     cur.got = { ...(cur.got || {}), [n]: h };
     return { value: cur };
   });
+  if (rec.own && (!after || after.deletedDraft)) await discardLatePiece(store,name,after,partKey(name,n));
   return { ok: true, state: "uploading", have: after ? have(after).length : 0, at: now };
 }
 
@@ -260,6 +261,52 @@ export async function hideTransfer(store, b, now, me) {
     return {value:{ok:true}};
   });
 }
+// An attached or partially uploaded Short can change independently of the
+// caption and planner. Confirm the same media that was on the draft card.
+const draftFiles = r => sha(JSON.stringify([r.sha256,r.youtubeFile?.sha256,r.shortUpload?.upload,r.shortUpload?.got]));
+export async function deleteDraft(store,b,now,me,assertIdle) {
+  if (typeof b?.name!=="string" || !/^up[a-z0-9]{6,22}$/.test(b.name) ||
+      !Number.isSafeInteger(b.version) || b.version<1 ||
+      typeof b.captionVersion!=="string" || !/^[a-f0-9]{32}$/.test(b.captionVersion) ||
+      typeof b.files!=="string" || !SHA_RE.test(b.files)) fail("Choose a saved draft.");
+  const {name}=b;
+  const changed=()=>fail("This draft changed. Check Drafts before deleting it.",409,"changed");
+  // Use the same conditional write as a booking. Either the take wins and
+  // the checks run again, or the upload immediately stops being bookable.
+  const {record,pointer}=await mutate(store,recKey(name),null,async r=>{
+    if (!r || r.name!==name || r.deletedDraft) changed();
+    if (!mayPlan(r,me)) fail("Use the login that uploaded this video.",403,"forbidden");
+    if (r.state!=="ready" || r.taken || r.checked || r.planner?.shelf!=="draft" ||
+        r.planner.version!==b.version || r.libraryCaption?.version!==b.captionVersion ||
+        draftFiles(r)!==b.files) changed();
+    await assertIdle(store,r);
+    const d=r.libraryCaption;
+    const pointer=d.pointer==="library-drafts/"+d.updatedAt+"-"+d.version+".json" ? d.pointer : null;
+    // Drop the title, poster, caption and plan in this write. A small expiry
+    // record lets the next upload finish cleanup if this request stops here.
+    const record={name,own:true,state:"expired",presetId:null,deletedDraft:{name,at:now,by:me.name}};
+    return {replace:record,value:{record,pointer}};
+  });
+  // A late worker reply also checks the upload record, so it cannot restore
+  // the video. A missed queue cleanup is retried by the caption reader.
+  if (pointer) await store.delete(pointer).catch(()=>{});
+  const pending=await clearExpired(store,record).then(()=>false,()=>true);
+  return {ok:true,name,...(pending?{cleanupPending:true}:{})};
+}
+async function clearExpired(store,r) {
+  // Never reuse a deleted ID, even on an immediate re-upload of the same file.
+  if (r.deletedDraft) await mutate(store,goneKey(r.name),null,()=>({replace:r.deletedDraft}));
+  await dropParts(store,r.name);
+  await store.delete(recKey(r.name));
+}
+// A retry already in flight can write its piece after cleanup listed the
+// files. Only discard that exact piece when the deletion is confirmed.
+async function discardLatePiece(store,name,current,key) {
+  if (current?.deletedDraft || !current && await ownRead(store,goneKey(name))) {
+    await store.delete(key);
+    transferChanged();
+  }
+}
 async function currentUpload(store, r, now) {
   if (!staleOwn(r,now) && r.state!=="expired") return r;
   // A slow commit may have completed since list(). Only the winning state transition
@@ -270,8 +317,10 @@ async function currentUpload(store, r, now) {
     return {value:cur};
   });
   if (!current?.own || current.state!=="expired") return current;
-  await dropParts(store,r.name);
-  await store.delete(recKey(r.name));
+  // An unrelated upload can proceed during a storage outage affecting this
+  // one file. Its own hash reservation stays locked until cleanup completes.
+  if (current.deletedDraft) return clearExpired(store,current).then(()=>null,()=>current);
+  await clearExpired(store,current);
   return null;
 }
 async function ownSlot(store, hash, now, suggested) {
@@ -463,7 +512,8 @@ export async function shortChunk(store,name,i,hash,bytes,given,me){
     const raw=await store.get(key,{type:"arrayBuffer",consistency:"strong"});
     if(!raw||sha(Buffer.from(raw))!==h)shortChanged();
   }
-  return mutate(store,recKey(name),null,cur=>{
+  return mutate(store,recKey(name),null,async cur=>{
+    if (!cur || cur.deletedDraft) await discardLatePiece(store,name,cur,key);
     checkUploader(cur,me);
     if(cur.shortUpload?.upload!==file.upload)shortChanged();
     cur.shortUpload.got[n]=h;
@@ -589,6 +639,9 @@ export async function commitOwn(store, body, now, by, me) {
 export async function ownPreview(store, name, start, end, me) {
   if (!NAME_RE.test(String(name || ""))) return null;
   const rec = await ownRead(store,recKey(name));
+  // A deleted upload has no Drive preview. Don't fall through to that lookup.
+  if (me && (rec?.deletedDraft || !rec && /^up[a-z0-9]{6,22}$/.test(name) && await ownRead(store,goneKey(name))))
+    fail("Not found",404,"gone");
   if (!rec?.own) return null;
   const available = ["ready","taken","confirming"].includes(rec.state);
   if (me && (!mayReadUpload(rec,me) || (rec.planner && !available))) fail("Not found",404,"gone");
@@ -831,6 +884,7 @@ export async function listPosts(store, now, titles = {}, me = null) {
       if(uploader && item.draft){
         item.canResumeBooking=true;
         item.planner=plannerOf(r);
+        item.draftFiles=draftFiles(r);
         if(item.shortStatus==="attached")item.shortSha256=r.youtubeFile.sha256;
       }
     }

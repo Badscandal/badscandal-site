@@ -37,6 +37,141 @@ async function upload(send, data=bytes, who="owner", options=input(data)) {
   return result.name;
 }
 const save = (name,version,patch) => ({name,version,planner:patch});
+const deletion = it => ({name:it.id,version:it.planner.version,captionVersion:it.draft.version,files:it.draftFiles});
+const removeDraft = "posts/upload/delete";
+
+test("Deleting one uploaded draft retires its files and pending caption while allowing a fresh upload",async()=>{
+  const {s,send}=await room();
+  const name=await upload(send);
+  const other=await upload(send,movie(720,1280,false,12,true,2));
+  const job=(await waiting(s,NOW)).find(j=>j.name===name);
+  const {items}=await ok(send("posts"));
+  const request=deletion(items.find(it=>it.id===name));
+  assert.deepEqual(await ok(send(removeDraft,request)),{ok:true,name});
+  assert.deepEqual((await ok(send("posts"))).items,items.filter(it=>it.id===other));
+  assert.deepEqual((await waiting(s,NOW)).map(j=>j.name),[other]);
+  assert.equal((await s.list({prefix:"library-drafts/"})).blobs.length,1);
+  assert.equal(await s.get("post/"+name+".json"),null);
+  assert.ok(await s.get("postgone/"+name+".json"));
+  assert.deepEqual((await s.list({prefix:"postpart/"+name+"/"})).blobs,[]);
+  for (const suffix of ["poster","preview"]) assert.equal((await send("posts/"+name+"/"+suffix)).status,404);
+  assert.equal((await send("captions/library/answer",answer(job),"worker")).status,409);
+  const replacement=await upload(send);
+  assert.notEqual(replacement,name);
+  assert.equal((await send(removeDraft,request)).status,409);
+  assert.equal((await send("posts/"+replacement+"/preview")).status,200);
+  assert.equal((await ok(send("posts"))).items.length,2);
+});
+
+test("An interrupted draft cleanup leaves no playable copy and the next upload finishes deletion",async()=>{
+  const {s,send}=await room();
+  const name=await upload(send);
+  const request=deletion((await ok(send("posts"))).items[0]);
+  const key="post/"+name+".json", piece="postpart/"+name+"/0";
+  const drop=s.delete.bind(s);
+  s.delete=async k=>{ if(k===piece)throw Error("Offline"); return drop(k); };
+  assert.deepEqual(await ok(send(removeDraft,request)),{ok:true,name,cleanupPending:true});
+  const record=await s.get(key,{type:"json"});
+  assert.equal(record.state,"expired");
+  for (const field of ["planner","poster","title","libraryCaption"]) assert.equal(record[field],undefined);
+  assert.deepEqual((await ok(send("posts"))).items,[]);
+  assert.equal((await send("posts/"+name+"/preview")).status,404);
+  assert.equal((await send("posts/upload/begin",input())).status,409);
+  const other=await upload(send,movie(720,1280,false,12,true,2));
+  s.delete=drop;
+  assert.notEqual(await upload(send),name);
+  assert.equal(await s.get(piece),null);
+  assert.equal(await s.get(key),null);
+  assert.equal((await send("posts/"+other+"/preview")).status,200);
+});
+
+test("A late original retry or Short chunk cannot put bytes back under a deleted draft",async()=>{
+  for (const short of [false,true]) {
+    const {s,send}=await room();
+    const original=movie(1920,1080);
+    const {name,revision}=await ok(send("posts/upload/begin",input(original)));
+    const chunk="posts/upload/chunk?name="+name+"&i=0";
+    const commit=async()=>{
+      await ok(send(chunk,original));
+      await ok(send("posts/upload/commit",{name,revision,calendar:true,codex:true}));
+    };
+    if (short) {
+      await commit();
+      await ok(send("posts/upload/short/begin",{name,size:bytes.length,sha256:sha(bytes)}));
+    }
+    const write=s.set.bind(s);
+    s.set=async(k,v,o)=>{
+      s.set=write;
+      if (!short) await commit();
+      await ok(send(removeDraft,deletion((await ok(send("posts"))).items[0])));
+      return write(k,v,o);
+    };
+    const res=short ? await send("posts/upload/short/chunk?name="+name+"&i=0&sha256="+sha(bytes),bytes) :
+      await send(chunk,original);
+    assert.equal(res.status,409);
+    assert.ok(await s.get("postgone/"+name+".json"));
+    assert.deepEqual((await s.list({prefix:"postpart/"+name+"/"})).blobs,[]);
+  }
+});
+
+test("A draft deletion requires the current caption, planner and exact files, including its Short",async()=>{
+  const {s,send}=await room();
+  const name=await upload(send,movie(1920,1080));
+  const current=async()=>deletion((await ok(send("posts"))).items[0]);
+  const initial=await current();
+  for(const patch of [{name:"../post"},{version:null},{captionVersion:""},{files:undefined}])
+    assert.equal((await send(removeDraft,{...initial,...patch})).status,400);
+  await ok(send("posts/caption",{name,version:initial.captionVersion,action:"save",caption:"My saved edit"}));
+  assert.equal((await send(removeDraft,initial)).status,409);
+  const draft=await current();
+  await ok(send("posts/planner",save(name,draft.version,{shelf:"ready"})));
+  assert.equal((await send(removeDraft,draft)).status,409);
+  const ready=await current();
+  assert.equal((await send(removeDraft,ready)).status,409);
+  await ok(send("posts/planner",save(name,ready.version,{shelf:"draft"})));
+  const original=await current(), short="posts/upload/short/", info={name,size:bytes.length,sha256:sha(bytes)};
+  await ok(send(short+"begin",info));
+  await ok(send(short+"chunk?name="+name+"&i=0&sha256="+info.sha256,bytes));
+  await ok(send(short+"commit",info));
+  assert.equal((await send(removeDraft,original)).status,409);
+  const prefix="postpart/"+name+"/";
+  assert.equal((await s.list({prefix})).blobs.length,2);
+  assert.equal(await s.get("postgone/"+name+".json"),null);
+  await ok(send(removeDraft,await current()));
+  assert.deepEqual((await s.list({prefix})).blobs,[]);
+  assert.deepEqual((await ok(send("posts"))).items,[]);
+});
+
+test("A booking or changed draft winning a conditional write keeps its video and leaves no deletion marker",async()=>{
+  for(const change of ["book","edit","reference"]) {
+    const {s,send}=await room();
+    const name=await upload(send), key="post/"+name+".json";
+    const request=deletion((await ok(send("posts"))).items[0]);
+    const before=await s.get(key,{type:"json"});
+    const next=structuredClone(before);
+    if(change==="reference") {
+      await s.setJSON("farm/posts.json",{items:[{edit:name,status:"scheduled"}]});
+    } else {
+      if(change==="book") Object.assign(next,{state:"taken",taken:{at:NOW,by:"Example"}});
+      else next.planner.version++;
+      const write=s.setJSON.bind(s);
+      let raced=false;
+      s.setJSON=async(k,v,o)=>{
+        if(!raced && k===key && o?.onlyIfMatch) {
+          raced=true;
+          await write(k,next);
+        }
+        return write(k,v,o);
+      };
+    }
+    const posts=await s.get("farm/posts.json",{type:"json"});
+    assert.equal((await send(removeDraft,request)).status,409,change);
+    assert.deepEqual(await s.get("farm/posts.json",{type:"json"}),posts);
+    assert.deepEqual(await s.get(key,{type:"json"}),next);
+    assert.equal(await s.get("postgone/"+name+".json"),null);
+    assert.equal((await s.list({prefix:"postpart/"+name+"/"})).blobs.length,1);
+  }
+});
 
 async function suggestion(voice) {
   const {s,send}=await room();
@@ -437,7 +572,7 @@ test("Signed-out requests cannot list, preview, caption, upload or alter Calenda
   const name=await upload(send,bytes,"owner",input());
   for(const [path,body] of [["posts"],["posts/caption?names="+name],["posts/"+name+"/preview"],
       ["posts/"+name+"/poster"],["posts/caption",{name}],["posts/planner",save(name,1,{order:2})],
-      ["posts/upload/begin",input()],["posts/upload/hide",{name,revision:0}]]){
+      ["posts/upload/begin",input()],["posts/upload/hide",{name,revision:0}],[removeDraft,{name}]]){
     const res=await send(path,body,null);
     assert.equal(res.status,401,path);
     assert.ok(!(await res.text()).includes("Example title"));
@@ -468,6 +603,10 @@ test("Private planner media and settings require the uploader's login even for t
   await ok(send("posts/upload/commit",finish,a));
   const captionPath="posts/caption?name="+name;
   const {draft}=await ok(send(captionPath,null,a));
+  const deleteRequest=deletion((await ok(send("posts",null,a))).items[0]);
+  assert.equal((await send(removeDraft,deleteRequest,"worker")).status,401);
+  assert.equal((await send(removeDraft,deleteRequest,a,true,"https://wrong.test")).status,403);
+  assert.equal((await ok(send(removeDraft+"?sample=1",deleteRequest,a))).ok,false);
   const pending="posts/caption?names="+name;
   assert.deepEqual((await ok(send(pending,null,a))).drafts,[{name,draft}]);
   assert.equal((await send(pending,null,"guest")).status,401);
@@ -489,6 +628,7 @@ test("Private planner media and settings require the uploader's login even for t
     assert.equal((await send(pending,null,who)).status,403);
     assert.equal((await send("posts/caption",write,who)).status,403);
     assert.equal((await send("posts/planner",work,who)).status,403);
+    assert.equal((await send(removeDraft,deleteRequest,who)).status,403);
     for (const path of media) assert.equal((await send(path,null,who)).status,404);
   };
   await blocked(b);

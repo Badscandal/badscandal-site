@@ -69,6 +69,35 @@ async function setup(count = 1, { pace = 1, auto = true, user = "owner", pins = 
   return { s, send, read, posts, people, users, items, body, submit, list, summary, tick, answer, request };
 }
 
+test("A stale Delete cannot interrupt an accepted upload or a booking, but a stopped draft can be deleted", async () => {
+  for (const stop of [false,true]) {
+    const x = await setup(1,{user:editor});
+    const [it] = (await x.list()).items;
+    const request = {name:it.id,version:it.planner.version,captionVersion:it.draft.version,files:it.draftFiles};
+    const remove = () => x.send("posts/upload/delete",request,editor);
+    await x.submit();
+    assert.equal((await remove()).status,409);
+    assert.ok((await x.list()).items[0].autoPending);
+    if (stop) {
+      await x.request(route,{batch:x.body.batch,stop:true});
+      await ok(remove());
+      assert.deepEqual((await x.list()).items,[]);
+      assert.deepEqual(await x.posts(),[]);
+    } else {
+      await x.answer(0);
+      request.captionVersion = (await x.list()).items[0].draft.version;
+      assert.equal((await remove()).status,409);
+      await x.tick();
+      const booked = await x.posts();
+      assert.equal(booked.length,3);
+      assert.equal((await remove()).status,409);
+      assert.deepEqual(await x.posts(),booked);
+      assert.ok(await x.read("post/"+it.id+".json"));
+      assert.equal(await x.read("postgone/"+it.id+".json"),null);
+    }
+  }
+});
+
 test("30 automatic uploads keep their order and requested pace over multiple background runs", async () => {
   for (const pace of [1, 2, 5]) {
     const x = await setup(30, { pace });
