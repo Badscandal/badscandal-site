@@ -25,13 +25,16 @@
     return a === b;
   };
   // The same rules as netlify/lib/hashtags.mjs parseHashtags (tests/hashtags.test.mjs keeps them equal).
+  const TAG_BODY = /^[\p{L}\p{M}\p{N}_\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F\u{E0020}-\u{E007F}]+$/u;
+  const TAG_MUST = /[\p{L}\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u;
   function hashtags(input) {
     const tags = [], seen = new Set(), bad = [];
     for (const piece of String(input || "").normalize("NFC").split(/[\s,;\u3001\uff0c]+/u).flatMap(w => w.split(/(?<=[^#\uff03])(?=[#\uff03])/u))) {
       if (!piece) continue;
       const body = piece.replace(/^[#\uff03]+/u, "");
       if (!body) continue;
-      if (!/^[\p{L}\p{M}\p{N}_]+$/u.test(body) || !/\p{L}/u.test(body) || [...body].length > 60) {
+      /* 2 Jan 2027 (Luke: "on the phone app we can't put emoji's in hashtags"): emoji too, as the server (TAG_CHARS) */
+      if (!TAG_BODY.test(body) || !TAG_MUST.test(body) || [...body].length > 60) {
         if (!bad.includes(piece)) bad.push(piece);
         continue;
       }
@@ -45,7 +48,7 @@
     return { tags, text, bad, over };
   }
   const tagIssue = p => p.bad.length ? "These can’t be hashtags: " + p.bad.slice(0,5).join(" ") +
-    ". Use letters, numbers and _ only, no spaces or signs." : p.over;
+    ". Use letters, numbers, emoji and _ only, no spaces or signs." : p.over;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const plural = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");

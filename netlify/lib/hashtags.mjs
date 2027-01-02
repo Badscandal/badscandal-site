@@ -21,9 +21,16 @@ export const LAST_KEY = "farm/hashtags.json";
 
 const fail = (message, status = 400, code = "hashtags") => { throw new EditsError(message, status, code); };
 const lower = (s) => s.toLocaleLowerCase("en");
-/* a tag a platform takes: letters (any script), marks, digits and _, with at least one letter */
-const TAG_BODY = /^[\p{L}\p{M}\p{N}_]+$/u;
-const HAS_LETTER = /\p{L}/u;
+/* a tag a platform takes: letters (any script), marks, digits and _, with at least one letter.
+   2 Jan 2027 (Luke: "on the phone app we can't put emoji's in hashtags"): emoji too (#love💕, #💕, #couple😍), whole:
+   the pictograph itself, skin tones, flags (regional indicators), the joiner of family and couple emoji, the emoji
+   variation selector and the tag characters of the subdivision flags. A tag may be emoji only. Spaces and signs
+   (- . ! @ $ & * ...) are still refused. The same rule is in js/hq-calendar.js (the page) and tagsIn below. */
+export const TAG_CHARS = "\\p{L}\\p{M}\\p{N}_\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}\\u200D\\uFE0F\\u{E0020}-\\u{E007F}";
+const TAG_BODY = new RegExp("^[" + TAG_CHARS + "]+$", "u");
+/* at least one letter or emoji (a keycap 1️⃣ counts: its U+20E3), so #2024 stays refused */
+export const TAG_MUST = "\\p{L}\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3";
+const HAS_LETTER = new RegExp("[" + TAG_MUST + "]", "u");
 const chars = (s) => [...String(s || "")].length;
 
 /* "movieedit, #SnakeEncounter\n#movieedit" -> {tags: ["#movieedit", "#SnakeEncounter"], text, bad: [], over: ""} */
@@ -51,13 +58,13 @@ export function cleanHashtags(input) {
   if (input == null || input === "") return "";
   if (typeof input !== "string" && !Array.isArray(input)) fail("Type the hashtags as words, like #movieedit #scene.");
   const p = parseHashtags(input);
-  if (p.bad.length) fail("These can't be hashtags: " + p.bad.slice(0, 5).join(" ") + ". Use letters, numbers and _ only, no spaces or signs.");
+  if (p.bad.length) fail("These can't be hashtags: " + p.bad.slice(0, 5).join(" ") + ". Use letters, numbers, emoji and _ only, no spaces or signs.");
   if (p.over) fail(p.over);
   return p.text;
 }
 
 /* every hashtag token in a text, lower-cased without its # */
-const TOKEN = /(?<![^\s])[#\uff03]([\p{L}\p{M}\p{N}_]*\p{L}[\p{L}\p{M}\p{N}_]*)/gu;
+const TOKEN = new RegExp("(?<![^\\s])[#\\uff03]([" + TAG_CHARS + "]*[" + TAG_MUST + "][" + TAG_CHARS + "]*)", "gu");
 export function tagsIn(text) {
   return new Set([...String(text || "").normalize("NFC").matchAll(TOKEN)].map((m) => lower(m[1])));
 }

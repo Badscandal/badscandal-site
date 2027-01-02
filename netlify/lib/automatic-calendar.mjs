@@ -56,7 +56,7 @@ const why = issue => ["time","overflow","unavailable","date"].includes(issue?.co
   issue.reason + (issue.code === "overflow" && issue.nextDay ? " The next opening is " + issue.nextDay + "." : "") : missed;
 const apps = ["tiktok","instagram","youtube"];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const identity = me => ({id:me.id, name:me.name, owner:!!me.owner, pv:me.pv || 0});
+const identity = me => ({id:me.id, name:me.name, owner:!!me.owner, pv:me.pv || 0, ...(me.coOwner === true ? {coOwner:true} : {})});
 const permitted = me => isAdmin(me) && (me.owner || me.scheduleOwn === true);
 const samePerson = (job,me) => job?.actor.id === me.id && job.actor.owner === !!me.owner && job.actor.pv === (me.pv || 0);
 const namesOf = list => new Set(list.map(x=>x.name));
@@ -68,7 +68,9 @@ const authFor = async (job,auth) => {
   const {list,emailOnly} = await readState(auth);
   if (a.owner && a.id === OWNER.id && !a.pv) return emailOnly ? null : OWNER;
   const p = list.find(x => x.id === a.id);
-  if (!p || p.disabled || !p.hash || p.pv !== a.pv || !!p.owner !== a.owner || !isAdmin(p)) return null;
+  /* 2 Jan 2027 (co-owner): owner rights are the owner's own person or a co-owner's, read again now (taken away = no job) */
+  const co = p?.coOwner === true && p.owner !== true, rights = p?.owner === true || co;
+  if (!p || p.disabled || !p.hash || p.pv !== a.pv || rights !== a.owner || co !== (a.coOwner === true) || !isAdmin(p)) return null;
   if (a.owner) return {...a,role:"admin"};
   return p.scheduleOwn === true && a.name === p.name ? {...a,role:"admin",scheduleOwn:true} : null;
 };

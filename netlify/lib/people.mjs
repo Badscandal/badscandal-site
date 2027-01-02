@@ -30,7 +30,15 @@
      owner cookies too, and a store that can't be read refuses them as well.
    - changePassword (yourself, with your current password), clearPassword ("Reset password" for someone else: they sign
      in again with the old HQ password and make a new one).
-   ADMIN_KEY itself never changes: it still signs the cookies and the artwork links, and salts the stats. */
+   ADMIN_KEY itself never changes: it still signs the cookies and the artwork links, and salts the stats.
+
+   2 Jan 2027 (co-owner; Luke: "i noticed on lilians hq on her app and on her computer it doesnt show the post now feature
+   but on my phone and on my desktop app i can see the post now feature", and "lilian is an owner like me she get's
+   everything i have"): a person may carry coOwner: true ("Owner rights" in People). ONLY the real owner sets or takes it
+   away (setCoOwner). who() answers a co-owner with owner: true AND coOwner: true, under her OWN id and name, so every
+   owner CAPABILITY check (me.owner) lets her in on the page and on the server, while the IDENTITY checks ask
+   isRealOwner(me): Luke's own email, a link for Luke's login, resetting Luke's password, giving or taking owner rights.
+   Her name stays hers everywhere (sentBy, posted by, the desk's messages); she is never answered as "Luke". */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { COOKIE, PERSON_ID, checkPassword, readCookie, readSession } from "./session.mjs";
 
@@ -119,8 +127,14 @@ export function personView(p, now = Date.now()) {
   const open = !!(p.link && p.link.exp > now);
   return { id: p.id, name: p.name, email: p.email, role: p.role, disabled: !!p.disabled, hasPassword: !!p.hash, createdAt: p.createdAt,
     ...(p.scheduleOwn === true ? { scheduleOwn: true } : {}),
+    ...(coOwnerOf(p) ? { coOwner: true } : {}),
     link: open ? { open: true, exp: p.link.exp } : null, ...(p.owner === true ? { owner: true } : {}) };
 }
+/* 2 Jan 2027 (co-owner): owner rights = the real owner or a co-owner (capability); the real owner = Luke himself
+   (identity). Every check on a login asks one of the two. */
+export const hasOwnerRights = (me) => !!me && me.owner === true;
+export const isRealOwner = (me) => !!me && me.owner === true && me.coOwner !== true;
+const coOwnerOf = (p) => !!p && p.coOwner === true && p.owner !== true && p.role === "admin";
 export async function listPeople(store, now = Date.now()) { return (await readPeople(store)).map((p) => personView(p, now)); }
 
 /* 6 Dec 2026 (review): NFKC first, then no control or invisible format characters (zero-width spaces and joiners, the
@@ -178,7 +192,7 @@ export async function ownerEmailNeedsCurrent(store, body) {
   return !!(mine && mine.hash && mine.email !== email);
 }
 export async function setOwnerEmail(store, now, body, me) {
-  if (!me || !me.owner) fail("Only Luke can set his own email.", 403, "owner_only");
+  if (!isRealOwner(me)) fail("Only Luke can set his own email.", 403, "owner_only");
   const email = cleanEmail(body && body.email);
   if (!okEmail(email)) fail("That email doesn't look right.", 400, "email");
   const m0 = (await readPeople(store)).find((x) => x.owner === true);
@@ -214,7 +228,9 @@ export async function newLink(store, now, body, me) {
   const token = newToken();
   const person = await mutatePeople(store, (list) => {
     const p = findById(list, body && body.id);
-    if (p.owner === true && !(me && me.owner)) fail("Only Luke can make a link for his own login. Use Reset password instead.", 403, "owner_only");
+    if (p.owner === true && !isRealOwner(me)) fail("Only Luke can make a link for his own login. Use Reset password instead.", 403, "owner_only");
+    /* 2 Jan 2027 (co-owner): a link hands over a login with owner rights, so only a login that has them may make one */
+    if (coOwnerOf(p) && !hasOwnerRights(me)) fail("Only an owner can make a link for " + p.name + "'s login.", 403, "owner_only");
     if (p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
     if (p.scheduleOwn === true) fail("Ask the owner to remove scheduling access before making a sign-in link.", 409, "calendar");
     p.link = { hash: tokenHash(token), exp: now + LINK_MS };
@@ -232,6 +248,8 @@ export async function setCalendarAccess(store, now, body, me) {
   const person = await mutatePeople(store, list => {
     const p = findById(list, body.id);
     if (p.owner || p.role !== "admin" || p.id === me.id) fail("Choose a different admin login.", 403, "role");
+    /* 2 Jan 2027: a co-owner can already do everything the owner can */
+    if (coOwnerOf(p)) fail(p.name + " has owner rights, which already include scheduling.", 409, "co_owner");
     if (body.allowed && (p.disabled || !p.hash || p.link?.exp > now))
       fail("Choose an active login with its own password and no pending sign-in link.", 409, "unavailable");
     if (body.allowed) p.scheduleOwn = true;
@@ -251,6 +269,8 @@ export async function setDisabled(store, now, body, me) {
     if (off && me && me.id === p.id) fail("You can't turn off your own login.", 400, "self");
     /* 6 Dec 2026 (A1b): Luke's own login is never turned off */
     if (off && p.owner === true) fail("Luke's login can't be turned off.", 400, "owner");
+    /* 2 Jan 2027 (co-owner): only Luke turns off a login with owner rights */
+    if (off && coOwnerOf(p) && !isRealOwner(me)) fail("Only Luke can turn off " + p.name + "'s login.", 403, "owner_only");
     if (!!p.disabled === off) return p;
     p.disabled = off;
     if (off) { delete p.scheduleOwn; p.pv = (p.pv || 1) + 1; p.link = null; }
@@ -353,6 +373,10 @@ export async function clearPassword(store, now, body, me) {
   const person = await mutatePeople(store, (list) => {
     const p = findById(list, body && body.id);
     if (me && me.id === p.id) fail("You can't reset your own password here. Use Change my password.", 400, "self");
+    /* 2 Jan 2027 (co-owner): owner rights never reach Luke's own password, and only a login with owner rights resets a
+       co-owner's (a reset lets whoever knows the old HQ password sign in as them) */
+    if (p.owner === true && me && me.coOwner === true) fail("Only Luke can reset his own password.", 403, "owner_only");
+    if (coOwnerOf(p) && !hasOwnerRights(me)) fail("Only an owner can reset " + p.name + "'s password.", 403, "owner_only");
     delete p.scheduleOwn;
     p.salt = ""; p.hash = ""; p.link = null;
     p.pv = (p.pv || 1) + 1;
@@ -366,7 +390,8 @@ export async function clearPassword(store, now, body, me) {
    his own email is saved (or nobody could sign in as Luke afterwards). Sets emailOnly + signedOutAt and bumps EVERY
    person's pv: every cookie made before is dead, the old two-part owner cookie for good (who()). Can be pressed again. */
 export async function signOutEveryone(store, now, me) {
-  if (!me || !me.owner) fail("Only Luke can sign everyone out.", 403, "owner_only");
+  /* 2 Jan 2027 (co-owner): a capability, so a co-owner may press it too */
+  if (!hasOwnerRights(me)) fail("Only an owner can sign everyone out.", 403, "owner_only");
   return mutatePeople(store, (list, flags) => {
     const mine = list.find((x) => x.owner === true);
     if (!mine || !okEmail(String(mine.email || ""))) fail("Save your own email first, so you can still sign in afterwards.", 409, "no_owner_email");
@@ -377,6 +402,28 @@ export async function signOutEveryone(store, now, me) {
     for (const p of list) { p.pv = (p.pv || 1) + 1; p.link = null; p.updatedAt = flags.signedOutAt; }
     return { emailOnly: true, signedOutAt: flags.signedOutAt, people: list.length };
   });
+}
+
+/* 2 Jan 2027 (co-owner): POST people/coowner {id, on} -> { person }. "Owner rights" in People: the real owner only.
+   The person must be an admin (not Luke, not yourself); turning it on needs an enabled login. Takes effect on the next
+   request (who() reads the document every time): nobody is signed out. Kept on the person with who and when. */
+export async function setCoOwner(store, now, body, me) {
+  if (!isRealOwner(me)) fail("Only Luke can give or take owner rights.", 403, "owner_only");
+  const b = body && typeof body === "object" ? body : {};
+  if (typeof b.on !== "boolean" || typeof b.id !== "string" || !PERSON_ID.test(b.id)) fail("Choose a login and whether it has owner rights.", 400, "request");
+  const person = await mutatePeople(store, (list) => {
+    const p = findById(list, b.id);
+    if (p.owner === true || p.id === me.id) fail("Choose a different login.", 403, "role");
+    if (p.role !== "admin") fail("Only an admin login can have owner rights.", 403, "role");
+    if (b.on && p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
+    const at = isoAt(now);
+    if (b.on) { if (p.coOwner === true) return p; p.coOwner = true; delete p.scheduleOwn; }
+    else { if (p.coOwner !== true) return p; delete p.coOwner; }
+    p.coOwnerLog = [...(Array.isArray(p.coOwnerLog) ? p.coOwnerLog : []), { on: b.on, by: me.id || "owner", at }].slice(-10);
+    p.updatedAt = at;
+    return p;
+  });
+  return { person: personView(person, now) };
 }
 
 /* ---------- who is calling ---------- */
@@ -392,7 +439,12 @@ export async function whoFromCookie(value, secret, store, now = Date.now()) {
   if (!PERSON_ID.test(s.id)) return null;
   const p = st.list.find((x) => x.id === s.id);
   if (!p || p.disabled || !p.hash || p.pv !== s.pv || !ROLES.includes(p.role)) return null;
+  return loginOf(p);
+}
+/* a person (as stored) -> the login every route sees. 2 Jan 2027: a co-owner keeps her own id and name. */
+export function loginOf(p) {
   if (p.owner === true) return { id: p.id, name: OWNER.name, role: "admin", owner: true, pv: p.pv };
+  if (coOwnerOf(p)) return { id: p.id, name: p.name, role: "admin", owner: true, coOwner: true, pv: p.pv };
   return { id: p.id, name: p.name, role: p.role, pv: p.pv,
     ...(p.role === "admin" && p.scheduleOwn === true ? { scheduleOwn: true } : {}) };
 }
@@ -401,7 +453,7 @@ export async function who(req, o) {
   return whoFromCookie(readCookie(req.headers.get("cookie"), COOKIE), o.secret, o.store, o.now || Date.now());
 }
 export const isAdmin = (me) => !!me && me.role === "admin";
-export const meView = (me) => (me ? { name: me.name, role: me.role, owner: !!me.owner } : null);
+export const meView = (me) => (me ? { name: me.name, role: me.role, owner: !!me.owner, ...(me.coOwner === true ? { coOwner: true } : {}) } : null);
 /* the cookie for the same login, slid forward (GET /api/admin/session). 6 Dec 2026: keyed on a person's id, not on
    owner, so Luke's own person keeps its three-part cookie (a two-part one is refused once emailOnly is on). */
 export const sessionFor = (me) => (me && PERSON_ID.test(String(me.id || "")) ? { id: me.id, pv: me.pv } : null);
@@ -414,7 +466,7 @@ export function samplePeople(now = Date.now()) {
   return [
     /* 6 Dec 2026 (A1b): the owner's own login, made up */
     { id: "usample0000", name: "Luke", email: "owner@example.com", role: "admin", owner: true, disabled: false, hasPassword: true, createdAt: at, link: null },
-    { id: "usample0001", name: "Sample Person", email: "person@example.com", role: "admin", disabled: false, hasPassword: true, createdAt: at, link: null },
+    { id: "usample0001", name: "Sample Person", email: "person@example.com", role: "admin", coOwner: true, disabled: false, hasPassword: true, createdAt: at, link: null },
     { id: "usample0002", name: "Second Sample", email: "second@example.com", role: "admin", disabled: false, hasPassword: false, createdAt: at, link: { open: true, exp: now + 40 * 3600000 } },
     { id: "usample0003", name: "Old Sample", email: "old@example.com", role: "admin", disabled: true, hasPassword: true, createdAt: at, link: null },
   ];

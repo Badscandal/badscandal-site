@@ -2412,7 +2412,8 @@
     if (m.status === "done") return '<p class="dmeta">' + (m.type === "archive" ? "Archived" : "Deleted") + " on the phone" + (m.doneAt ? " " + esc(dayWord(fDay(m.doneAt))) + " " + esc(fTime(m.doneAt)) : "") + ".</p>";
     return '<p class="ednote edwarn">' + w + " failed" + (m.why ? ": " + esc(m.why) : "") + ".</p>";
   }
-  function hasTag(text) { return /(^|\s)#[\p{L}\p{N}_]*\p{L}/u.test(String(text || "")); }
+  /* 2 Jan 2027: a tag may be emoji (#💕), as netlify/lib/hashtags.mjs */
+  function hasTag(text) { return /(^|\s)#[\p{L}\p{M}\p{N}_\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0F]*[\p{L}\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(String(text || "")); }
   /* one schedule row: the time, what, the account, its status; a post's caption and the person's buttons */
   function schedRowHtml(r, oneAcc, inAgenda) {
     if (r.kind === "youtube") return ytRowHtml(r, oneAcc, inAgenda);
