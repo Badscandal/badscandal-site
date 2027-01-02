@@ -213,10 +213,12 @@ test("service worker: a hang falls back to the cached copy of that exact url, ne
   assert.equal(await (await hit.promise).text(), "same-version");
   assert.equal(hung, 0, "a versioned script in the copy never waits on the network");
   assert.deepEqual(puts, [], "nothing replaces the cached copy");
-  /* the page waits 3.5 s (it was 8 s), then the one cached page */
+  /* 2 Jan 2027 (the page is network-first, the copy for offline only): the page waits 8 s (it was 3.5 s from 26 Nov),
+     then the one cached page */
   const page = ask("https://badscandal.com/hq?sample=1", "navigate");
-  assert.equal(timers.filter((t) => t.ms === 3500 && !t.cleared).length, 1);
-  timers.filter((t) => t.ms === 3500 && !t.cleared).forEach((t) => t.fn());
+  assert.equal(timers.filter((t) => t.ms === 3500 && !t.cleared).length, 0);
+  assert.equal(timers.filter((t) => t.ms === 8000 && !t.cleared).length, 1);
+  timers.filter((t) => t.ms === 8000 && !t.cleared).forEach((t) => t.fn());
   assert.equal(await (await page.promise).text(), "cached-page", "a hung navigation falls back to the one cached page");
   assert.equal(ask("https://badscandal.com" + other).used, false, "a different hash is not served from this shell");
   assert.equal(hung >= 1, true);

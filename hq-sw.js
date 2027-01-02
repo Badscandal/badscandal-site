@@ -4,7 +4,7 @@
    The signed-in app checks the session before displaying current reports.
    The cache key is the full URL including the shared script and style hash. */
 var CACHE = "bs-hq-v23"; /* 19 Dec 2026: replace the old artist and Team shell. */
-var V = "06d3d66aa9a3";
+var V = "fd579804d3ab";
 var SHELL = ["/hq",
   "/js/hq-lib.js?v=" + V,
   "/js/hq-motion.js?v=" + V,
@@ -31,7 +31,7 @@ var FETCH_MS = 8000;
    device's copy of it is shown (it was 8 s), and a script whose url carries ?v=<hash> is taken from the copy
    FIRST, never asked for again: a new hash is a new url, so a new version can never be paired with an old
    script. Before, every open downloaded all the scripts again (the site serves them no-store). */
-var PAGE_MS = 3500;
+/* 2 Jan 2027: PAGE_MS (3.5 s) is gone: the page now waits FETCH_MS before the copy (see the fetch handler). */
 /* 30 Nov 2026 (Luke: "make the whole hq app faster"): on the live site each script took about 240 ms to come out
    of this copy (the first one about 80 ms). A fresh Chrome on a fast disk answers in 2 to 5 ms, so the 240 ms
    could not be reproduced on the bench; these are the three things in this file that put work in front of the
@@ -143,7 +143,12 @@ self.addEventListener("fetch", function (e) {
     }));
     return;
   }
-  e.respondWith(fetchWithTimeout(req, req.mode === "navigate" ? PAGE_MS : FETCH_MS).then(function (res) {
+  /* 2 Jan 2027 (Luke: "i don't see an option to add her as owner in people"): the page is network-first and this
+     device's copy is for offline only. Before, a page that took over 3.5 s was answered from the copy and the
+     download was stopped, so on a slow line the same old page (and its old scripts) came back every open, silently.
+     Now the copy is shown only when the network fails, or gives no answer in 8 s (FETCH_MS: a hang, as good as
+     offline). The ?v= scripts stay copy-first: a new page names a new hash, a new url. */
+  e.respondWith(fetchWithTimeout(req, FETCH_MS).then(function (res) {
     /* only a real page: never keep an error or a redirect over the good copy */
     if (res.ok && res.type === "basic") keepLater(e, key, res);
     return res;

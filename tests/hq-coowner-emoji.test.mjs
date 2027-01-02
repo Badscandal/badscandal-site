@@ -100,12 +100,14 @@ test("People: only Luke gives or takes owner rights, never on himself, yourself 
   /* a turned-off login can't get it */
   await A("people/disable", { method: "POST", cookie: luke, body: { id: id[THIRD_MAIL], disabled: true } });
   assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[THIRD_MAIL], on: true } })).j.code, "disabled");
-  /* a creator can't (made in the document directly: People never makes one yet) */
+  /* 2 Jan 2027 (Luke: "just add the button so i can press it and give her admin access anyway"): a creator is no
+     longer refused; giving makes it an admin (tests/hq-owner-rights-button.test.mjs) */
   const store = auth();
   const d = await doc();
   d.users.push({ id: "ucreator001", name: "Creator Sample", email: "creator@example.com", role: "creator", salt: "", hash: "", pv: 1, disabled: false, link: null });
   await store.setJSON(People.USERS_KEY, d);
-  assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: "ucreator001", on: true } })).s, 403);
+  const cr = await A("people/coowner", { method: "POST", cookie: luke, body: { id: "ucreator001", on: true } });
+  assert.deepEqual([cr.s, cr.j.person.role, cr.j.person.coOwner], [200, "admin", true]);
 });
 
 test("who(): a co-owner has owner rights under her own id and name, never as Luke; taken away on her next request", async () => {
@@ -303,27 +305,22 @@ test("review: no plain admin resets Luke's password (it was a way into his login
   assert.equal((await A("people/clear", { method: "POST", cookie: OWNER_COOKIE, body: { id: id[LUKE_MAIL] } })).s, 200);
 });
 
-test("review: owner rights only for a login that is surely theirs (own password, no open link); a reset takes them off", async () => {
+/* 2 Jan 2027 (Luke: "just add the button so i can press it and give her admin access anyway"): the review rule of the
+   same day (own password, no open link) is gone: Luke decides. What stays: a reset takes the rights off. */
+test("review: owner rights whatever the password or link (Luke decides); a reset takes them off", async () => {
   const { luke, lil, third, id } = await setup();
-  /* a new person with no password yet: refused (whoever knows the old HQ password could sign in as them) */
+  /* a new person with no password yet: given */
   await A("people", { method: "POST", cookie: third, body: { name: "Fourth Sample", email: "fourth@example.com" } });
   const fourth = (await ids())["fourth@example.com"];
   const none = await A("people/coowner", { method: "POST", cookie: luke, body: { id: fourth, on: true } });
-  assert.deepEqual([none.s, none.j.code], [409, "no_password"]);
-  /* an open one-time link: refused too, even with a password */
+  assert.deepEqual([none.s, none.j.person.coOwner], [200, true]);
+  /* an open one-time link: given too */
   assert.equal((await A("people/reset", { method: "POST", cookie: third, body: { id: id[HER_MAIL] } })).s, 200);
   const linked = await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: true } });
-  assert.deepEqual([linked.s, linked.j.code], [409, "no_password"]);
-  assert.equal((await doc()).users.find((u) => u.email === HER_MAIL).coOwner, undefined);
-  ip++;
-  assert.equal((await A("login", { method: "POST", body: { email: "fourth@example.com", password: OLD } })).j.me, undefined, "no session from the old password");
-  /* a login of her own with no link: given */
-  const store = auth(), d = await doc();
-  d.users.find((u) => u.email === HER_MAIL).link = null;
-  await store.setJSON(People.USERS_KEY, d);
-  assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: true } })).s, 200);
+  assert.deepEqual([linked.s, linked.j.person.coOwner], [200, true]);
+  const store = auth();
   /* taking them away is always allowed */
-  d.users = (await doc()).users; d.users.find((u) => u.email === HER_MAIL).link = { hash: "x", exp: Date.now() + 3600000 };
+  const d = await doc(); d.users.find((u) => u.email === HER_MAIL).link = { hash: "x", exp: Date.now() + 3600000 };
   await store.setJSON(People.USERS_KEY, d);
   assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: false } })).s, 200);
   /* a reset drops them (logged), so the old HQ password never signs in with owner rights */
@@ -339,9 +336,9 @@ test("review: owner rights only for a login that is surely theirs (own password,
   const back = await firstSignIn(HER_MAIL, "her second made up password");
   assert.deepEqual(back.me, { name: "Lilian Sample", role: "admin", owner: false });
   void lil;
-  /* the page: the button needs her password and no link, except to take them away */
+  /* the page: the button no longer waits for her password or a closed link (tests/hq-owner-rights-button.test.mjs) */
   const js = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
-  assert.match(js, /\(p\.coOwner \|\| \(p\.hasPassword && !p\.link\)\) && ppl\.arm !== p\.id/);
+  assert.doesNotMatch(js, /\(p\.coOwner \|\| \(p\.hasPassword && !p\.link\)\)/);
 });
 
 const SHAPE_OK = ["#❤️‍🔥", "#🏳️‍🌈", "#🏴‍☠️", "#🏃🏽‍♀️", "#👩🏽‍❤️‍👨🏿", "#☝🏽", "#🇮🇪🇬🇧", "#©️", "#café", "#नमस्ते", "#ok_1", "#a1️⃣"];
