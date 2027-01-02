@@ -105,8 +105,10 @@ test("a one-time link for Luke's own login only from Luke; anyone else gets 403 
   /* Lilian can still make one for someone else */
   await A("people", { method: "POST", cookie: lil, body: { name: "Third Sample", email: "third@example.com" } });
   assert.equal((await A("people/reset", { method: "POST", cookie: lil, body: { id: (await ids())["third@example.com"] } })).s, 200);
-  /* and she can still Reset Luke's password (he then needs the old HQ password, which a stolen cookie doesn't give) */
-  assert.equal((await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } })).s, 200);
+  /* 2 Jan 2027 (review): nor Reset Luke's password any more: every admin knows the old HQ password, so that reset was a
+     way into his login (Luke: "lilian is an owner like me", but his own password stays his) */
+  const clear = await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } });
+  assert.deepEqual([clear.s, clear.j.code], [403, "owner_only"]);
 });
 
 test("moving Luke's email once he has his own password needs that password, through the lockout", async () => {
@@ -183,7 +185,9 @@ test("People: Luke's own row is 'you' on the shared login too (no Reset / link t
   const hers = await A("people", { cookie: lil });
   assert.deepEqual(hers.j.people.filter((p) => p.you).map((p) => p.email), [HER_MAIL]);
   const id = await ids();
-  const r = await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } });
+  /* 2 Jan 2027 (review): only Luke resets his own login now (from the shared one; Lilian gets 403) */
+  assert.equal((await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } })).s, 403);
+  const r = await A("people/clear", { method: "POST", cookie: OWNER_COOKIE, body: { id: id[OWNER_MAIL] } });
   assert.equal(r.j.how, "Next time, Luke signs in at badscandal.com/hq with owner@example.com and the old HQ password, then makes a new password.");
   assert.doesNotMatch(r.j.how, /\btheir\b/);
 });
@@ -199,7 +203,8 @@ test("the page: answers inside their box and scrolled into view, light sheets, t
   assert.ok(!/'<p class="pp-err" role="alert">' \+ esc\(ppl\.err\) \+ '<\/p><p class="pp-ok"/.test(js), "no more answers at the very bottom");
   /* the link button for Luke's own row is only for Luke */
   // 18 Dec 2026. Preserve the owner restriction and block one-time links for delegated schedulers too.
-  assert.match(js, /\(p\.owner && !owner\) \|\| p\.scheduleOwn \? "" : '<button type="button" class="pp-btn" data-ppreset/);
+  /* 2 Jan 2027 (co-owner): "luke" is Luke himself (owner rights without coOwner); a co-owner's row needs owner rights */
+  assert.match(js, /\(p\.owner && !luke\) \|\| \(p\.coOwner && !owner\) \|\| p\.scheduleOwn \? "" : '<button type="button" class="pp-btn" data-ppreset/);
   /* Change my password names the saved login for password managers */
   const change = js.slice(js.indexOf('id="ppChangeForm"'), js.indexOf('for="ppCur"'));
   assert.match(change, /autocomplete="username"/);

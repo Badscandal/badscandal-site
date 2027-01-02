@@ -350,6 +350,14 @@
     if (o.emailOnly) return base + "Everyone signs in with their email and their own password. Someone new signs in with their email and the old HQ password the first time, then makes their own.";
     return base + (o.owner ? "To give each of you your own login: " : "Luke sets up your own logins: ") + "1. Save your email. 2. Add Lilian with her email. 3. Sign everyone out. The shared password still works as Luke until step 3.";
   }
+  /* 2 Jan 2027 (co-owner; Luke: "lilian is an owner like me she get's everything i have"): People's "Owner rights" */
+  function coOwnerQuestion(p) {
+    p = p || {};
+    return p.coOwner ? "Take owner rights from " + p.name + "? They keep their login as an admin, without Post now, the Calendar planner and the other owner controls."
+      : "Give " + p.name + " owner rights? They get everything you have in HQ (Post now, the Calendar planner, every owner control), under their own name. Only you can change your email or password, or take these rights away.";
+  }
+  function coOwnerLine() { return "Owner rights: everything the owner can do, under their own name."; }
+  function coOwnerDone(p) { p = p || {}; return p.coOwner ? p.name + " has owner rights now. They see it the next time HQ refreshes." : p.name + " no longer has owner rights."; }
   function signOutConfirm() {
     return "Everyone, you included, is signed out on every phone, Mac and app. Then each of you signs in with your email. First time: the old HQ password, then you make your own.";
   }
@@ -3201,7 +3209,7 @@
       dims: { category: dim("category"), song: dim("song"), time: dim("time"), app: dim("app"), edit: dim("edit", function (v) { return v.length >= 2; }) } };
   }
 
-  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, switchedNote: switchedNote, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
+  return { rankParts: rankParts, songTile: songTile, pageLive: pageLive, igStatusLine: igStatusLine, igPostNumbers: igPostNumbers, artistLines: artistLines, preflightLine: preflightLine, sixWeeks: sixWeeks, pitchBlock: pitchBlock, recommendLines: recommendLines, recommendedOption: recommendedOption, releaseTrouble: releaseTrouble, navPad: navPad, signoutWords: signoutWords, peopleLead: peopleLead, coOwnerQuestion: coOwnerQuestion, coOwnerLine: coOwnerLine, coOwnerDone: coOwnerDone, signOutConfirm: signOutConfirm, firstTimeHint: firstTimeHint, switchedNote: switchedNote, newPasswordProblem: newPasswordProblem, growthWhen: growthWhen, ago: ago, spMs: spMs, releaseWords: releaseWords, releaseDetail: releaseDetail, healthRows: healthRows, healthState: healthState, median: median, change: change, money: money, attention: attention, briefing: briefing, capCallMessage: capCallMessage, capCallPace: capCallPace, capCallOn: capCallOn, capCallQuestion: capCallQuestion, offHqLine: offHqLine, staleDoneNote: staleDoneNote,
     snapshot: snapshot, changesSince: changesSince, tiles: tiles, adsBySong: adsBySong, summaryText: summaryText, shortStep: shortStep, day: day,
     slug: slug, workerLabel: workerLabel, sortWorkers: sortWorkers, workerView: workerView, dutyWhen: dutyWhen, workerCounts: workerCounts, seenLine: seenLine, connectorLine: connectorLine,
     novaMessage: novaMessage, liveFeed: liveFeed, spWhen: spWhen, waitLabel: waitLabel, needWords: needWords, reportParts: reportParts, siteCheckLine: siteCheckLine, composeNames: composeNames,

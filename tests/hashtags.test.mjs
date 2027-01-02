@@ -66,7 +66,8 @@ test("normalising: split on spaces, commas and new lines, add the #, drop repeat
   assert.equal(H.cleanHashtags(" \n , "), "");
   assert.equal(H.cleanHashtags(null), "");
   assert.equal(H.cleanHashtags(["#a1", "b_2"]), "#a1 #b_2");
-  for (const bad of ["#movie-edit", "#a.b", "#2024", "#love!", "🔥", "#x" + "y".repeat(60)])
+  /* 2 Jan 2027: emoji are hashtags now ("🔥" -> "#🔥", tests/hq-coowner-emoji.test.mjs); signs and digits only are not */
+  for (const bad of ["#movie-edit", "#a.b", "#2024", "#love!", "#🔥-hot", "#x" + "y".repeat(60)])
     assert.throws(() => H.cleanHashtags("#ok " + bad), /can't be hashtags/, bad);
   const many = Array.from({ length: 31 }, (_, i) => "#t" + i + "x").join(" ");
   assert.throws(() => H.cleanHashtags(many), /At most 30/);

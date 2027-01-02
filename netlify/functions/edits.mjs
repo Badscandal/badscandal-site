@@ -693,7 +693,8 @@ async function route(req, ctx) {
     if (body?.planner !== undefined && !me.owner && !me.scheduleOwn) return json(403,{error:"Calendar permission required."});
     if (body?.expectedUploader !== undefined && body.expectedUploader !== me.name)
       return json(409,{error:"This login changed. Reload Calendar before uploading.",code:"changed",sessionChanged:true});
-    return json(200, await P.beginOwn(store(), body, now, me.name, TITLES, Math.random, me.owner ? null : me.id));
+    /* 2 Jan 2027 (co-owner): the upload is kept under the uploader's own id (identity); only Luke's own keeps none */
+    return json(200, await P.beginOwn(store(), body, now, me.name, TITLES, Math.random, me.owner && !me.coOwner ? null : me.id));
   }
   if (sub === "posts/upload/chunk" && req.method === "POST") return json(200, await P.chunkOwn(store(), url.searchParams.get("name"), url.searchParams.get("i"), await readBytes(req), req.headers.get("x-chunk-sha256"), now, me.name, me));
   if (sub === "posts/upload/commit" && req.method === "POST"){

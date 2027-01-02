@@ -46,6 +46,7 @@
                             401 "Sign in with your email." (counted by the lockout like any try).
    GET  /api/admin/login    -> {emailOnly} (no login needed: the form makes the email box required)
    POST /api/admin/people/owner {email}           the owner only: Luke's own email (one person, owner: true)
+   POST /api/admin/people/coowner {id, on}        (2 Jan 2027) Luke only: "Owner rights" for an admin (a co-owner)
    POST /api/admin/people/clear {id}              admins: "Reset password" for someone else (cleared, signed out)
    POST /api/admin/people/signout-all             the owner only, once his email is saved: emailOnly on, everyone out
    POST /api/admin/password/change {current, password}   a person: their own password; a new cookie for this device
@@ -168,7 +169,7 @@ async function login(req, context, secret) {
       try { await clearTries(auth, key, target, now); } catch {}
       return json(200, { ok: true, setPassword: true, token: got.first.token, name: got.first.name });
     }
-    if (got && got.person) { value = await makeSession(secret, now, { id: got.person.id, pv: got.person.pv }); me = got.person.owner === true ? { ...got.person, name: People.OWNER.name, owner: true } : got.person; }
+    if (got && got.person) { value = await makeSession(secret, now, { id: got.person.id, pv: got.person.pv }); me = People.loginOf(got.person); } /* 2 Jan 2027: a co-owner keeps her own name */
   }
   if (!value) return json(401, { error: email ? "Wrong email or password" : "Wrong password", left });
   try { await clearTries(auth, key, target, now); } catch {}
@@ -202,7 +203,7 @@ async function passwordRoute(req, route, secret) {
     if (route === "password/check") return json(200, { ok: true, ...(await People.checkLink(authStore(), now, b.token)) });
     if (route === "password/set") {
       const p = await People.setPassword(authStore(), now, b, { isOld: (pw) => checkPassword(pw, secret) });
-      const me = p.owner === true ? { name: People.OWNER.name, role: "admin", owner: true } : { name: p.name, role: p.role, owner: false };
+      const me = People.loginOf(p); /* 2 Jan 2027: the owner as "Luke", a co-owner under her own name with owner rights */
       return json(200, { ok: true, name: me.name, me: People.meView(me) }, { "Set-Cookie": sessionCookie(await makeSession(secret, now, { id: p.id, pv: p.pv }), now) });
     }
   } catch (e) { return peopleFail(e); }
@@ -264,6 +265,7 @@ async function peopleRoute(req, route, me, context, secret) {
   try {
     if (route === "people") { const r = await People.addPerson(authStore(), now, b); return json(200, { ok: true, person: r.person, how: howFirst(r.person) }); }
     if (route === "people/reset") { const r = await People.newLink(authStore(), now, b, me); return json(200, { ok: true, person: r.person, link: linkOf(r.token) }); }
+    if (route === "people/coowner") return json(200, { ok: true, ...(await People.setCoOwner(authStore(), now, b, me)) });
     if (route === "people/calendar") return json(200, { ok: true, ...(await People.setCalendarAccess(authStore(), now, b, me)) });
     if (route === "people/disable") return json(200, { ok: true, ...(await People.setDisabled(authStore(), now, b, me)) });
     if (route === "people/owner") return await ownerEmailRoute(b, me, context, secret, now);
@@ -281,7 +283,8 @@ async function peopleRoute(req, route, me, context, secret) {
    guess like any login's: the same lockout (counted before the check, its own misses taken back when right). */
 async function ownerEmailRoute(b, me, context, secret, now) {
   const auth = authStore();
-  if (!me || !me.owner) return peopleFail(new People.PeopleError("Only Luke can set his own email.", 403, "owner_only"));
+  /* 2 Jan 2027 (co-owner): identity, not a capability: owner rights never reach Luke's own email */
+  if (!People.isRealOwner(me)) return peopleFail(new People.PeopleError("Only Luke can set his own email.", 403, "owner_only"));
   if (!(await People.ownerEmailNeedsCurrent(auth, b)) || typeof b.current !== "string" || !b.current) {
     const r = await People.setOwnerEmail(auth, now, b, me);
     return json(200, { ok: true, person: r.person });

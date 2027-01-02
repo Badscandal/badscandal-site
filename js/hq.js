@@ -309,7 +309,7 @@
   /* 6 Dec 2026 (review: messages showed where Luke couldn't see them, at the very top or bottom of a long sheet):
      ppl.at says which box the last action came from ("owner", "change", "add", "out", "row:<id>"; "" = the top), its
      answer (how, link, err, ok) is drawn inside that box, and ppl.scroll brings it into view once after the draw. */
-  function newPeople() { return { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", armCalendar: "", change: false, at: "", scroll: false }; }
+  function newPeople() { return { list: null, err: "", ok: "", link: null, busy: "", arm: "", how: "", emailOnly: false, signedOutAt: "", canChange: false, armOut: false, armClear: "", armCalendar: "", armCo: "", change: false, at: "", scroll: false }; }
   var me = null, ppl = newPeople(), peopleFrom = null, peopleRead = 0;
   function setMe(m) {
     me = m && m.name ? m : null;
@@ -351,11 +351,14 @@
     return h;
   }
   function peopleHtml() {
-    var mine = ownerRow(), owner = !!(me && me.owner), busy = function (k) { return ppl.busy === k ? " disabled" : ""; };
-    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + esc(L.peopleLead({ emailOnly: ppl.emailOnly, owner: owner, ownerEmail: mine ? mine.email : "" })) + "</p>";
+    /* 2 Jan 2027 (co-owner; Luke: "lilian is an owner like me she get's everything i have"): owner = owner rights (Luke
+       or a co-owner: capabilities); luke = Luke himself (identity: his own email, his login's link and password, and
+       giving or taking owner rights). */
+    var mine = ownerRow(), owner = !!(me && me.owner), luke = owner && !me.coOwner, busy = function (k) { return ppl.busy === k ? " disabled" : ""; };
+    var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + esc(L.peopleLead({ emailOnly: ppl.emailOnly, owner: luke, ownerEmail: mine ? mine.email : "" })) + "</p>";
     h += ppMsgs("");
     /* 1. Your email (Luke only) */
-    if (owner && ppl.list !== null) {
+    if (luke && ppl.list !== null) {
       h += '<form class="pp-box" id="ppOwnerForm" novalidate><h3>Your email</h3>' +
         "<p>" + (mine ? (mine.hasPassword ? "You sign in with " + esc(mine.email) + " and your own password." : "Sign in with " + esc(mine.email) + " and the old HQ password the first time, then make your own.") : "Step 1. The email you'll sign in with. Only you can set or change it.") + "</p>" +
         '<label for="ppOwnerEmail">Your email</label><input id="ppOwnerEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="email" value="' + esc(mine ? mine.email : "") + '">' +
@@ -382,11 +385,20 @@
       if (p.disabled) acts = '<button type="button" class="pp-btn" data-ppon="' + esc(p.id) + '"' + b + ">Turn on</button>";
       else if (ppl.arm === p.id) acts = '<button type="button" class="pp-btn main" data-ppoffyes="' + esc(p.id) + '"' + b + '>Yes, turn off</button><button type="button" class="pp-btn" data-ppoffno="1">Keep</button>';
       else if (ppl.armClear === p.id) acts = '<button type="button" class="pp-btn main" data-ppclearyes="' + esc(p.id) + '"' + b + '>Yes, reset it</button><button type="button" class="pp-btn" data-ppclearno="1">Keep</button>';
-      else if (!p.you) acts = '<button type="button" class="pp-btn" data-ppclear="' + esc(p.id) + '"' + b + ">Reset password</button>" +
+      else if (ppl.armCo === p.id) acts = '<span class="pp-state">' + esc(L.coOwnerQuestion(p)) + '</span>' +
+        '<button type="button" class="pp-btn main" data-ppcoyes="' + esc(p.id) + '" data-on="' + (p.coOwner ? "no" : "yes") + '"' + b + ">" + (p.coOwner ? "Yes, take owner rights" : "Yes, give owner rights") + '</button><button type="button" class="pp-btn" data-ppcono="1">Cancel</button>';
+      else if (!p.you) acts =
+        /* 2 Jan 2027 (co-owner): the server refuses these to anyone who may not (Luke's password to a co-owner, a co-owner's
+           login to anyone without owner rights); the page doesn't offer them */
+        ((p.owner && !luke) || (p.coOwner && !owner) ? "" : '<button type="button" class="pp-btn" data-ppclear="' + esc(p.id) + '"' + b + ">Reset password</button>") +
         /* 6 Dec 2026 (review): a link for Luke's own login only from Luke (the server refuses anyone else) */
-        ((p.owner && !owner) || p.scheduleOwn ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
-        (p.owner ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
-      if (owner && !sample && !p.owner && !p.you && !p.disabled && p.hasPassword && !p.link && ppl.arm !== p.id && ppl.armClear !== p.id) {
+        ((p.owner && !luke) || (p.coOwner && !owner) || p.scheduleOwn ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
+        (p.owner || (p.coOwner && !luke) ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
+      /* 2 Jan 2027: "Owner rights", Luke only */
+      /* 2 Jan 2027 (review): giving needs her own password and no open link (the server says the same); taking is always there */
+      if (luke && !sample && !p.owner && !p.you && !p.disabled && p.role === "admin" && (p.coOwner || (p.hasPassword && !p.link)) && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCalendar !== p.id && ppl.armCo !== p.id)
+        acts += '<button type="button" class="pp-btn" data-ppco="' + esc(p.id) + '"' + b + ">" + (p.coOwner ? "Take owner rights" : "Give owner rights") + "</button>";
+      if (owner && !sample && !p.owner && !p.coOwner && !p.you && !p.disabled && p.hasPassword && !p.link && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCo !== p.id) {
         if (ppl.armCalendar === p.id) {
           acts = '<span class="pp-state">' + esc(p.scheduleOwn ? "Remove scheduling for " + p.name + "? Existing bookings will stay in place." :
             "Allow " + p.name + " to schedule their own uploads? Confirmed bookings will publish automatically. This gives no owner controls.") + '</span>' +
@@ -395,7 +407,8 @@
         } else acts += '<button type="button" class="pp-btn" data-ppcalendar="' + esc(p.id) + '"' + b + '>' +
           (p.scheduleOwn ? "Remove scheduling" : "Allow scheduling") + '</button>';
       }
-      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + " · Admin" + (p.owner ? " · Owner" : "") + "</span>" + personState(p) +
+      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + " · Admin" + (p.owner ? " · Owner" : p.coOwner ? " · Owner rights" : "") + "</span>" + personState(p) +
+        (p.coOwner ? '<span class="pp-state">' + esc(L.coOwnerLine(p)) + "</span>" : "") +
         (p.scheduleOwn ? '<span class="pp-state">Calendar · Can schedule own uploads</span>' : "") +
         (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") +
         (ppl.armClear === p.id ? '<span class="pp-state">Reset ' + esc(p.name) + "'s password? They're signed out everywhere, then sign in with their email and the old HQ password and make a new one.</span>" : "") +
@@ -520,6 +533,18 @@
     var attr = function (k) { return t.getAttribute(k); };
     if (t.hasAttribute("data-ppcopy") && ppl.link) { copyText(ppl.link.url, function () { ppl.link.copied = true; drawPeople(); }); return; }
     if (t.hasAttribute("data-ppcancelcal")) { ppl.armCalendar = ""; drawPeople(); return; }
+    /* 2 Jan 2027: Owner rights (Luke only; the server checks again) */
+    if (t.hasAttribute("data-ppcono")) { ppl.armCo = ""; drawPeople(); return; }
+    if (t.hasAttribute("data-ppco") && me && me.owner && !me.coOwner && !sample && !ppl.busy) {
+      ppl.armCo = attr("data-ppco"); ppl.arm = ""; ppl.armClear = ""; ppl.armCalendar = ""; drawPeople(); return;
+    }
+    if (t.hasAttribute("data-ppcoyes") && me && me.owner && !me.coOwner && !sample && !ppl.busy) {
+      var co = (ppl.list || []).find(function (x) { return x.id === attr("data-ppcoyes"); }), give = attr("data-on") === "yes";
+      if (!co || co.owner || co.you || ppl.armCo !== co.id || !!co.coOwner === give) return;
+      ppl.armCo = "";
+      peopleSend("people/coowner", { id: co.id, on: give }, co.id, "row:" + co.id, function (j) { ppl.ok = L.coOwnerDone(j.person); });
+      return;
+    }
     if (t.hasAttribute("data-ppcalendar") && me && me.owner && !sample && !ppl.busy) {
       ppl.armCalendar = attr("data-ppcalendar"); ppl.arm = ""; ppl.armClear = ""; drawPeople(); return;
     }
@@ -545,7 +570,7 @@
     /* 6 Dec 2026 (A1b): Reset password (someone else), Change my password, Sign everyone out */
     if (t.hasAttribute("data-ppclear")) { ppl.armClear = attr("data-ppclear"); ppl.arm = ""; drawPeople(); return; }
     if (t.hasAttribute("data-ppclearno")) { ppl.armClear = ""; drawPeople(); return; }
-    if (t.hasAttribute("data-ppclearyes")) { var cid = attr("data-ppclearyes"); peopleSend("people/clear", { id: cid }, cid, "row:" + cid, function (j) { ppl.armClear = ""; ppl.link = null; ppl.how = j.how || ""; ppl.ok = j.person.name + " is signed out everywhere."; }); return; }
+    if (t.hasAttribute("data-ppclearyes")) { var cid = attr("data-ppclearyes"), was = (ppl.list || []).find(function (x) { return x.id === cid; }); peopleSend("people/clear", { id: cid }, cid, "row:" + cid, function (j) { ppl.armClear = ""; ppl.link = null; ppl.how = j.how || ""; ppl.ok = j.person.name + " is signed out everywhere." + (was && was.coOwner && !j.person.coOwner ? " Owner rights are off until they make their new password; give them again then." : ""); }); return; }
     if (t.hasAttribute("data-ppchange")) { ppl.change = true; ppl.err = ""; ppl.ok = ""; drawPeople(); if ($("ppCur")) $("ppCur").focus(); return; }
     if (t.hasAttribute("data-ppchangeno")) { ppl.change = false; drawPeople(); return; }
     if (t.hasAttribute("data-ppout")) { ppl.armOut = true; drawPeople(); return; }

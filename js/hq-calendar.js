@@ -25,13 +25,20 @@
     return a === b;
   };
   // The same rules as netlify/lib/hashtags.mjs parseHashtags (tests/hashtags.test.mjs keeps them equal).
+  /* 2 Jan 2027 (review): the shape a saved tag must have, the same string as TAG_SHAPE in netlify/lib/hashtags.mjs
+     (nothing invisible inside a tag; the joiner only between two emoji; tag characters only in a 🏴 flag; a keycap is
+     one digit) */
+  const TAG_SHAPE = "^(?:\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{1,6}\\u{E007F}|(?:(?=\\p{Emoji_Modifier_Base}).\\p{Emoji_Modifier}|(?=\\p{Extended_Pictographic})(?:\\p{Emoji_Presentation}\\uFE0F?|.\\uFE0F))(?:\\u200D(?=\\p{Extended_Pictographic}).(?:\\uFE0F|\\p{Emoji_Modifier})?)*|\\p{Regional_Indicator}{2}|(?<!\\p{N})[0-9]\\uFE0F?\\u20E3|(?![\\uFE00-\\uFE0F\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164\\uFFA0\\u{E0100}-\\u{E01EF}])[\\p{L}\\p{Mn}\\p{Mc}\\p{N}_])+$";
+  const TAG_BODY = new RegExp(TAG_SHAPE, "u");
+  const TAG_MUST = /[\p{L}\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u;
   function hashtags(input) {
     const tags = [], seen = new Set(), bad = [];
     for (const piece of String(input || "").normalize("NFC").split(/[\s,;\u3001\uff0c]+/u).flatMap(w => w.split(/(?<=[^#\uff03])(?=[#\uff03])/u))) {
       if (!piece) continue;
       const body = piece.replace(/^[#\uff03]+/u, "");
       if (!body) continue;
-      if (!/^[\p{L}\p{M}\p{N}_]+$/u.test(body) || !/\p{L}/u.test(body) || [...body].length > 60) {
+      /* 2 Jan 2027 (Luke: "on the phone app we can't put emoji's in hashtags"): emoji too, as the server (TAG_CHARS) */
+      if ([...body].length > 60 || !TAG_BODY.test(body) || !TAG_MUST.test(body)) {
         if (!bad.includes(piece)) bad.push(piece);
         continue;
       }
@@ -45,7 +52,7 @@
     return { tags, text, bad, over };
   }
   const tagIssue = p => p.bad.length ? "These can’t be hashtags: " + p.bad.slice(0,5).join(" ") +
-    ". Use letters, numbers and _ only, no spaces or signs." : p.over;
+    ". Use letters, numbers, emoji and _ only, no spaces or signs." : p.over;
   const esc = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const plural = (n, noun) => n + " " + noun + (n === 1 ? "" : "s");
