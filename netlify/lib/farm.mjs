@@ -283,7 +283,10 @@ export function paceWords(p) {
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
-    follow: defaultFollow(), engage: defaultEngage(), switches: defaultSwitches(), trackOnly: false };
+    /* 2 Jan 2027 (Luke: "follows those can always be on with new accounts, new accounts warming just can't post for first
+       7 days"): a NEW account starts with follows on from its first day (engagement is on by default). Accounts already
+       saved keep their own setting; defaultFollow (off) still fills a saved account that has no follow block */
+    follow: { ...defaultFollow(), on: true, fromDay: 1 }, engage: defaultEngage(), switches: defaultSwitches(), trackOnly: false };
 }
 /* the first two accounts (Luke, 8 Dec 2026: "the first accounts to get working is good_scandal (tiktok) and
    badscandalfans (instagram)"), in the account group that holds them (matched by handle), else unassigned */
