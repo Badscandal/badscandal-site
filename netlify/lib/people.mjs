@@ -128,7 +128,8 @@ export function personView(p, now = Date.now()) {
   return { id: p.id, name: p.name, email: p.email, role: p.role, disabled: !!p.disabled, hasPassword: !!p.hash, createdAt: p.createdAt,
     ...(p.scheduleOwn === true ? { scheduleOwn: true } : {}),
     ...(coOwnerOf(p) ? { coOwner: true } : {}),
-    link: open ? { open: true, exp: p.link.exp } : null, ...(p.owner === true ? { owner: true } : {}) };
+    /* 2 Jan 2027 (review): a first sign-in's 10-minute token is stored as a link too; `first` tells the page apart */
+    link: open ? { open: true, exp: p.link.exp, ...(p.link.first === true ? { first: true } : {}) } : null, ...(p.owner === true ? { owner: true } : {}) };
 }
 /* 2 Jan 2027 (co-owner): owner rights = the real owner or a co-owner (capability); the real owner = Luke himself
    (identity). Every check on a login asks one of the two. */
@@ -413,7 +414,7 @@ export async function signOutEveryone(store, now, me) {
 }
 
 /* 2 Jan 2027 (co-owner): POST people/coowner {id, on} -> { person }. "Owner rights" in People: the real owner only.
-   The person must be an admin (not Luke, not yourself); turning it on needs an enabled login. Takes effect on the next
+   Any login but Luke's or your own; turning it on needs an enabled login and makes it an admin. Takes effect on the next
    request (who() reads the document every time): nobody is signed out. Kept on the person with who and when. */
 export async function setCoOwner(store, now, body, me) {
   if (!isRealOwner(me)) fail("Only Luke can give or take owner rights.", 403, "owner_only");
@@ -422,15 +423,23 @@ export async function setCoOwner(store, now, body, me) {
   const person = await mutatePeople(store, (list) => {
     const p = findById(list, b.id);
     if (p.owner === true || p.id === me.id) fail("Choose a different login.", 403, "role");
-    if (p.role !== "admin") fail("Only an admin login can have owner rights.", 403, "role");
     if (b.on && p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
-    /* 2 Jan 2027 (review): only a login that is surely theirs, as Calendar access: with no password yet, whoever knows
-       the old HQ password could sign in as them, and an open one-time link works for whoever holds it */
-    if (b.on && (!p.hash || p.link?.exp > now)) fail(p.name + " needs their own password first (and no open one-time link). Once they've signed in and made one, give owner rights.", 409, "no_password");
+    /* 2 Jan 2027 (Luke: "i don't see an option to add her as owner in people", then "just add the button so i can press
+       it and give her admin access anyway"): Luke decides. Giving no longer waits for an admin role, her own password
+       or a closed one-time link (the review rule of the same day): a creator is made an admin in the same write, and
+       People's confirm says when there is no password yet or a link is open. A password RESET still takes the rights
+       off (clearPassword): that is a different action. */
+    if (!ROLES.includes(p.role)) fail("Choose a different login.", 403, "role");
     const at = isoAt(now);
-    if (b.on) { if (p.coOwner === true) return p; p.coOwner = true; delete p.scheduleOwn; }
+    let was = "";
+    if (b.on) {
+      if (p.coOwner === true && p.role === "admin") return p;
+      if (p.role !== "admin") { was = p.role; p.role = "admin"; }
+      p.coOwner = true; delete p.scheduleOwn;
+    }
+    /* taking them away never changes the role: the login stays an admin (what it was made, or what giving made it) */
     else { if (p.coOwner !== true) return p; delete p.coOwner; }
-    p.coOwnerLog = [...(Array.isArray(p.coOwnerLog) ? p.coOwnerLog : []), { on: b.on, by: me.id || "owner", at }].slice(-10);
+    p.coOwnerLog = [...(Array.isArray(p.coOwnerLog) ? p.coOwnerLog : []), { on: b.on, by: me.id || "owner", at, ...(was ? { roleWas: was } : {}) }].slice(-10);
     p.updatedAt = at;
     return p;
   });

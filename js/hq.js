@@ -356,6 +356,9 @@
        giving or taking owner rights). */
     var mine = ownerRow(), owner = !!(me && me.owner), luke = owner && !me.coOwner, busy = function (k) { return ppl.busy === k ? " disabled" : ""; };
     var h = '<p class="pp-lead">' + (me ? "You're logged in as " + esc(me.name) + ". " : "") + esc(L.peopleLead({ emailOnly: ppl.emailOnly, owner: luke, ownerEmail: mine ? mine.email : "" })) + "</p>";
+    /* 2 Jan 2027 (Luke: "i don't see an option to add her as owner in people"): a People page from an older HQ never
+       shows silently. When the live version is newer (checkVersion, asked when People opens) it says so, with Reload. */
+    if (newVersion && !sample) h += '<p class="pp-how" role="status">A newer HQ is out. This page may be missing something new. <button type="button" class="pp-btn main" data-ppreload="1">Reload</button></p>';
     h += ppMsgs("");
     /* 1. Your email (Luke only) */
     if (luke && ppl.list !== null) {
@@ -395,8 +398,11 @@
         ((p.owner && !luke) || (p.coOwner && !owner) || p.scheduleOwn ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
         (p.owner || (p.coOwner && !luke) ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
       /* 2 Jan 2027: "Owner rights", Luke only */
-      /* 2 Jan 2027 (review): giving needs her own password and no open link (the server says the same); taking is always there */
-      if (luke && !sample && !p.owner && !p.you && !p.disabled && p.role === "admin" && (p.coOwner || (p.hasPassword && !p.link)) && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCalendar !== p.id && ppl.armCo !== p.id)
+      /* 2 Jan 2027 (Luke: "i don't see an option to add her as owner in people", then "just add the button so i can press
+         it and give her admin access anyway"): Luke decides, whatever the login's state. Every turned-on login that isn't
+         his own shows it, whatever its role, password or open link (the confirm says what applies; the server makes the
+         login an admin with owner rights). A turned-off login shows Turn on first. */
+      if (luke && !sample && !p.owner && !p.you && !p.disabled && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCalendar !== p.id && ppl.armCo !== p.id)
         acts += '<button type="button" class="pp-btn" data-ppco="' + esc(p.id) + '"' + b + ">" + (p.coOwner ? "Take owner rights" : "Give owner rights") + "</button>";
       if (owner && !sample && !p.owner && !p.coOwner && !p.you && !p.disabled && p.hasPassword && !p.link && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCo !== p.id) {
         if (ppl.armCalendar === p.id) {
@@ -407,7 +413,7 @@
         } else acts += '<button type="button" class="pp-btn" data-ppcalendar="' + esc(p.id) + '"' + b + '>' +
           (p.scheduleOwn ? "Remove scheduling" : "Allow scheduling") + '</button>';
       }
-      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + " · Admin" + (p.owner ? " · Owner" : p.coOwner ? " · Owner rights" : "") + "</span>" + personState(p) +
+      return '<li class="pp-row"><span class="pp-name">' + esc(p.name) + (p.you ? " (you)" : "") + '</span><span class="pp-sub">' + esc(p.email) + (p.role === "creator" ? " · Creator" : " · Admin") + (p.owner ? " · Owner" : p.coOwner ? " · Owner rights" : "") + "</span>" + personState(p) +
         (p.coOwner ? '<span class="pp-state">' + esc(L.coOwnerLine(p)) + "</span>" : "") +
         (p.scheduleOwn ? '<span class="pp-state">Calendar · Can schedule own uploads</span>' : "") +
         (ppl.arm === p.id ? '<span class="pp-state">Turn off ' + esc(p.name) + "? They're logged out everywhere at once.</span>" : "") +
@@ -466,6 +472,7 @@
     ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armCalendar = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
     $("peopleSheet").hidden = false; $("scrim").hidden = false;
     drawPeople(); loadPeople();
+    checkVersion(function () { if (!$("peopleSheet").hidden) drawPeople(); }, true);
     $("peopleClose").focus();
   }
   function closePeople() {
@@ -531,6 +538,7 @@
     var t = ev.target.closest && ev.target.closest("button");
     if (!t) return;
     var attr = function (k) { return t.getAttribute(k); };
+    if (t.hasAttribute("data-ppreload")) { try { location.reload(); } catch (e) {} return; }
     if (t.hasAttribute("data-ppcopy") && ppl.link) { copyText(ppl.link.url, function () { ppl.link.copied = true; drawPeople(); }); return; }
     if (t.hasAttribute("data-ppcancelcal")) { ppl.armCalendar = ""; drawPeople(); return; }
     /* 2 Jan 2027: Owner rights (Luke only; the server checks again) */
@@ -710,8 +718,10 @@
     try { location.reload(); } catch (e) {}
     return true;
   }
-  function checkVersion(then) {
-    if (sample || !myVersion || !window.fetch || Date.now() - versionAt < 60000) return;
+  /* 2 Jan 2027 (review): opening People always asks (force), so a deploy in the last minute is never missed there;
+     the other checks keep the one-a-minute limit */
+  function checkVersion(then, force) {
+    if (sample || !myVersion || !window.fetch || (!force && Date.now() - versionAt < 60000)) return;
     versionAt = Date.now();
     fetch("/hq-sw.js?check=" + versionAt, { cache: "no-store", credentials: "omit" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       var m = /var V = "([0-9a-f]+)"/.exec(t || "");

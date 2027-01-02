@@ -46,7 +46,7 @@
                             401 "Sign in with your email." (counted by the lockout like any try).
    GET  /api/admin/login    -> {emailOnly} (no login needed: the form makes the email box required)
    POST /api/admin/people/owner {email}           the owner only: Luke's own email (one person, owner: true)
-   POST /api/admin/people/coowner {id, on}        (2 Jan 2027) Luke only: "Owner rights" for an admin (a co-owner)
+   POST /api/admin/people/coowner {id, on}        (2 Jan 2027) Luke only: "Owner rights" for any enabled login but his own (a co-owner); a creator is made an admin in the same write
    POST /api/admin/people/clear {id}              admins: "Reset password" for someone else (cleared, signed out)
    POST /api/admin/people/signout-all             the owner only, once his email is saved: emailOnly on, everyone out
    POST /api/admin/password/change {current, password}   a person: their own password; a new cookie for this device

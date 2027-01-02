@@ -175,9 +175,11 @@ test("opening HQ draws this device's last good copies at once, then the fresh an
   assert.match(st, /showKept: showKept/);
 });
 
-test("the offline helper: versioned scripts from the copy first, the page waits 3.5 s at most", () => {
+/* 2 Jan 2027: the page is network-first, its copy for offline only (no answer in 8 s counts as offline) */
+test("the offline helper: versioned scripts from the copy first, the page from the network (8 s, then the copy)", () => {
   const sw = read("hq-sw.js");
-  assert.match(sw, /var PAGE_MS = 3500;/);
+  assert.doesNotMatch(sw, /var PAGE_MS/);
+  assert.match(sw, /e\.respondWith\(fetchWithTimeout\(req, FETCH_MS\)\.then/);
   assert.match(sw, /url\.search\.indexOf\("\?v="\) === 0/);
   assert.match(sw, /return hit \|\| fetchWithTimeout\(req\)/);
 });
