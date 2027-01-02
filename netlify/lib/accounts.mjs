@@ -261,13 +261,32 @@ export async function addFromFarm(store, now, list) {
         if (ready && res && res.account) await F.saveSettings(store, { account: res.account.id, warming: { daysNeeded: 0 } }, now);
         return res && res.account ? res.account.id : accId("youtube", handles.youtube);
       };
+      /* 2 Jan 2027: ready: a niche still "Not set yet" gets the categories farm-link sends (a set one is Luke's, kept) */
+      const readyNiche = async (pl) => {
+        if (!ready || !posts.length) return;
+        const pg = holderOf(await B.readPagesStrict(store), pl, handles[pl]);
+        if (pg && B.isNotSet(pg)) await B.savePage(store, now, { id: pg.id, styles: posts });
+      };
       if (!fresh.length) {
         /* 10 Dec 2026 (Luke: "the black iphone has a new tiktok account so that should show up on the schedule and phones
            section"): HQ had the handle but it was never on the farm. It goes on the farm, on this phone, with its
            searches; the handle and its record are not touched. One the farm already knows (even switched off) stays as is */
         const known = (await F.readSettings(store)).accounts || [];
         const off = given.map((pl) => ({ pl, id: accId(pl, handles[pl]) })).filter((x) => !F.blocked(x.id) && !known.some((a) => a.id === x.id));
-        const added = [];
+        /* 2 Jan 2027 (review): handles Luke added in Accounts before the sync (Accounts puts them on the farm with no
+           phone): a TikTok / Instagram with no phone goes on this one, and a ready row still sets the niche's categories
+           and skips the warm-up days. A farm account switched off, or on another phone, is left alone */
+        const fixed = [];
+        if (ready) await readyNiche(given[0]);
+        for (const pl of given) {
+          const a = known.find((x) => x.id === accId(pl, handles[pl]));
+          if (!a || a.enabled === false || F.blocked(a.id)) continue;
+          const patch = {};
+          if (pl !== "youtube" && !a.phone) patch.phone = phone;
+          if (ready && a.warming && a.warming.daysNeeded !== 0) patch.warming = { daysNeeded: 0 };
+          if (Object.keys(patch).length) { await F.saveSettings(store, { account: a.id, ...patch }, now); fixed.push(a.id); }
+        }
+        const added = fixed;
         for (const x of off) {
           const pg = holderOf(pages, x.pl, handles[x.pl]);
           if (x.pl === "youtube") {
@@ -284,9 +303,7 @@ export async function addFromFarm(store, now, list) {
       const had = given.find((pl) => !fresh.includes(pl));
       if (had) {
         for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
-        /* 2 Jan 2027: ready: a niche still "Not set yet" gets the categories farm-link sends (a set one is Luke's, kept) */
-        const pg = holderOf(await B.readPagesStrict(store), had, handles[had]);
-        if (ready && posts.length && pg && B.isNotSet(pg)) await B.savePage(store, now, { id: pg.id, styles: posts });
+        await readyNiche(had);
       }
       /* 11 Dec 2026 (Luke: "the niche is not set for those new phones ... set it that those are not set yet"): a niche
          the farm adds is only warming up: "Not set yet" (no type); Luke sets it up in Accounts. 2 Jan 2027: unless
@@ -298,6 +315,21 @@ export async function addFromFarm(store, now, list) {
         ids.push(id);
         if (F.blocked(id)) continue;
         await F.saveSettings(store, { account: id, phone, ...(warming ? { warming } : {}) }, now);
+      }
+      /* 2 Jan 2027 (review): a channel HQ already has, on no phone and not on the farm, joins this phone with its new
+         TikTok / Instagram (a failure is sent back as failed, so farm-link sends the row again and the "all in HQ" path
+         above puts it on the phone) */
+      if (handles.youtube && !fresh.includes("youtube")) {
+        const id = accId("youtube", handles.youtube);
+        const pg = holderOf(await B.readPagesStrict(store), "youtube", handles.youtube);
+        const known = (await F.readSettings(store)).accounts || [];
+        if (pg && !B.youtubeOnPhone(pg) && !F.blocked(id) && !known.some((a) => a.id === id)) {
+          try { ids.push(await channel(pg)); }
+          catch (e) {
+            out.push({ key, status: "failed", added: ids.concat(id), why: ("YouTube @" + handles.youtube + " is in HQ but not on the phone yet: " + String((e && e.message) || e)).slice(0, 200) });
+            continue;
+          }
+        }
       }
       /* the channel last, so it takes the searches and pace of the niche's TikTok (farm.mjs setYoutube) */
       if (fresh.includes("youtube")) {

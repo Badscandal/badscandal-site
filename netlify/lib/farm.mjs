@@ -1067,7 +1067,7 @@ export async function overview(store, now) {
   const daily = await dailySummary(store, now, all).catch(() => null);
   /* 9 Dec 2026: every account's totals (TikTok and Instagram from the phone, YouTube from Laura) and their sum */
   const totals = T.view(await T.read(store), now);
-  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily, totals,
+  return { now, timezone: all.settings.timezone, windows: all.settings.windows, perPhone: YOUTUBE_PER_PHONE /* 2 Jan 2027: the phone card's cap (hq-edits.js phCap) */, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily, totals,
     phones: (all.state.phones || []).map((p) => ({ ...p, accounts: all.settings.accounts.filter((a) => a.phone === p.udid).map((a) => a.id),
       next: schedule.find((r) => accounts.some((a) => a.phone === p.udid && a.id === r.account) && (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) >= now) || null })),
     accounts, schedule, counts: { scheduled: by(["needs_caption", "scheduled", "being_fixed"]), running: by(["in_progress"]), posted: by(["posted", "verified"]), failed: by(["failed", "not_visible"]), cancelled: by(["cancelled", "skipped"]) },

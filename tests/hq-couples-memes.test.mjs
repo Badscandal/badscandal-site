@@ -11,7 +11,11 @@
      marks nothing warming and skips the 7 warm-up days; no ready keeps an upload category (warm-up kept) but never a Make
      category; a channel whose phone isn't known yet is retried on the next sync; the 11 Dec one-off fix leaves new
      niches alone;
-   - a phone holds three YouTube channels, a phone with no accounts is on the Phones page, and three iPhone 12s read apart.
+   - a phone holds three YouTube channels (the farm's cap; the Phones page keeps two a phone as its target and shows a
+     third slot only where one is signed in), a phone with no accounts is on the Phones page, and three iPhone 12s read
+     apart;
+   - ready on handles HQ already has still sets the niche and skips the warm-up; a channel HQ already has joins the
+     phone with its new TikTok / Instagram.
    Every name, handle and phone id is made up. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -230,6 +234,41 @@ test("ready on a niche HQ half has: a Not set yet niche gets the categories, a s
   assert.equal(now.find((p) => p.id === "pgoldniche01").instagram, "made_up_old_ig", "a handle HQ has is never changed");
 });
 
+test("ready on handles Luke added in Accounts first: the niche gets the categories and the farm skips the warm-up", async () => {
+  const s = await farmStore();
+  await A.saveNiche(s, NOW - 5000, { tiktok: "made_up_pre_tt", instagram: "made_up_pre_ig", posts: [], fromFarm: true });
+  assert.equal(B.isNotSet(A.holderOf(await B.readPagesStrict(s), "tiktok", "made_up_pre_tt")), true);
+  /* Accounts put both on the farm with no phone; the farm already warms the TikTok on the phone (7 days) */
+  await F.saveSettings(s, { account: "tiktok:made_up_pre_tt", phone: PH1 }, NOW - 4000);
+  assert.equal((await acc(s, "tiktok:made_up_pre_tt")).warming.daysNeeded, 7);
+  assert.equal((await acc(s, "instagram:made_up_pre_ig")).phone, "");
+  const [out] = await A.addFromFarm(s, NOW, [{ key: "pre", phone: PH1, posts: ["couples"], tiktok: "made_up_pre_tt", instagram: "made_up_pre_ig", ready: true }]);
+  assert.deepEqual([out.status, out.added], ["added", ["tiktok:made_up_pre_tt", "instagram:made_up_pre_ig"]]);
+  assert.deepEqual(B.stylesOf(A.holderOf(await B.readPagesStrict(s), "tiktok", "made_up_pre_tt")), ["couples"]);
+  for (const id of ["tiktok:made_up_pre_tt", "instagram:made_up_pre_ig"]) assert.deepEqual([(await acc(s, id)).warming.daysNeeded, (await acc(s, id)).phone], [0, PH1], id);
+  const [again] = await A.addFromFarm(s, NOW + 1000, [{ key: "pre", phone: PH1, posts: ["couples"], tiktok: "made_up_pre_tt", instagram: "made_up_pre_ig", ready: true }]);
+  assert.equal(again.status, "exists", "nothing left to do");
+  /* without ready, the same row changes nothing it already has */
+  const s2 = await farmStore();
+  await A.saveNiche(s2, NOW - 5000, { tiktok: "made_up_pre_tt", posts: [], fromFarm: true });
+  await F.saveSettings(s2, { account: "tiktok:made_up_pre_tt", phone: PH1 }, NOW - 4000);
+  const [no] = await A.addFromFarm(s2, NOW, [{ key: "pre", phone: PH1, posts: ["couples"], tiktok: "made_up_pre_tt" }]);
+  assert.equal(no.status, "exists", "already on the phone");
+  assert.equal(B.isNotSet(A.holderOf(await B.readPagesStrict(s2), "tiktok", "made_up_pre_tt")), true);
+  assert.equal((await acc(s2, "tiktok:made_up_pre_tt")).warming.daysNeeded, 7);
+});
+
+test("a YouTube channel HQ already has, with a new TikTok and Instagram: the channel joins the phone too", async () => {
+  const s = await farmStore();
+  await A.saveNiche(s, NOW - 5000, { youtube: "made-up-known-yt", posts: [], fromFarm: true });
+  const [out] = await A.addFromFarm(s, NOW, [{ key: "k", phone: PH1, posts: ["couples"], tiktok: "made_up_known_tt", instagram: "made_up_known_ig", youtube: "made-up-known-yt", ready: true }]);
+  assert.deepEqual([out.status, out.added], ["added", ["tiktok:made_up_known_tt", "instagram:made_up_known_ig", "youtube:made-up-known-yt"]]);
+  const pg = A.holderOf(await B.readPagesStrict(s), "youtube", "made-up-known-yt");
+  assert.equal(pg.tiktok, "made_up_known_tt");
+  assert.equal(B.youtubeOnPhone(pg), true);
+  assert.equal((await acc(s, "youtube:made-up-known-yt")).phone, PH1);
+});
+
 test("the 11 Dec one-off fix never touches a niche made after it", () => {
   const base = { family: "couples", styles: ["couples"], tiktok: "made_up_fix_tt", instagram: "made_up_fix_ig", youtube: "", retired: false };
   const settings = { accounts: [{ id: "tiktok:made_up_fix_tt", enabled: true }, { id: "instagram:made_up_fix_ig", enabled: true }] };
@@ -269,7 +308,17 @@ test("Phones: a farm phone with no accounts has its card, and three iPhone 12s r
   assert.match(html, /2 iPhones online/);
   const card = html.slice(html.indexOf('aria-label="iPhone 12 (3)"'));
   assert.match(card, /No account on it yet/);
-  assert.match(card, /<b>TikTok<\/b><span>0 \/ 3<\/span>/);
+  /* the target stays two a phone (26 Dec rule): a phone with no third signed in is never offered one */
+  assert.match(card, /<b>TikTok<\/b><span>0 \/ 2<\/span>/);
+  assert.match(html, /How the phones work[\s\S]*Allow two accounts per app/);
+  /* a phone that holds a third shows its third slot (up to the farm's cap), and open slots only count up to two */
+  const three = ["a", "b", "c"].flatMap((x) => ["tiktok", "youtube"].map((pl) => ({ id: pl + ":made_up_" + x, handle: "made_up_" + x, label: "@made_up_" + x, phone: "ph-one", status: "posting", enabled: true })));
+  const g = { ...f, perPhone: 3, accounts: three, phones: [{ udid: "ph-one", name: "Farm iPhone 12", online: true, accounts: three.map((a) => a.id) }] };
+  const h3 = H.phonesListHtml(g);
+  assert.match(h3, /<b>TikTok<\/b><span>3 \/ 3<\/span><em>(<i class="used"><\/i>){3}<\/em><small>Full<\/small>/);
+  assert.match(h3, /<b>Instagram<\/b><span>0 \/ 2<\/span>/);
+  assert.match(h3, /Open slots <b>0 TikTok<\/b> <b>2 Instagram<\/b> <b>0 YouTube<\/b>/);
+  assert.match(H.phonesListHtml({ ...g, perPhone: 2 }), /<b>TikTok<\/b><span>3 \/ 2<\/span>.*?<small>Over target<\/small>/, "past the farm's cap");
 });
 
 test("New post: a category's niche is one whole group, and says so while it warms up", () => {

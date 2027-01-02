@@ -3594,9 +3594,11 @@
   /* 26 Dec 2026 (Luke: "we also need to add the youtube to the phones, right now it shows tiktok instagram"): a phone
      has YouTube slots too, counted like TikTok and Instagram (two a phone) */
   var SLOT_PL = ["tiktok", "instagram", "youtube"], SLOT_APP = ["TikTok", "Instagram", "YouTube"];
-  /* 2 Jan 2027 (Luke put a third TikTok, Instagram and YouTube profile on the black iPhone 12): three accounts per app on a
-     phone (farm.mjs YOUTUBE_PER_PHONE) */
-  var PH_SLOTS = 3;
+  /* 2 Jan 2027 (Luke put a third TikTok, Instagram and YouTube profile on one iPhone 12): the target stays two accounts per
+     app on a phone (26 Dec rule); a phone that already holds a third shows that third slot, up to the farm's cap
+     (farm.mjs YOUTUBE_PER_PHONE, sent as f.perPhone). Open slots only count up to two, so no phone is offered a third. */
+  var PH_TARGET = 2;
+  function phCap(f) { var c = f && Number(f.perPhone); return c >= PH_TARGET ? c : 3; }
   /* 26 Dec 2026 (Luke: "those accounts have been changed into the new ones, so we can remove those"): an account
      switched off in Accounts (removed) is not on its phone's card any more: not in its slots, its list, its checks,
      its runs or its log. The farm still keeps its record. */
@@ -3616,9 +3618,10 @@
     return SLOT_PL.map(function (pl) { return ids.filter(function (id) { return String(id).split(":")[0] === pl; }).length; });
   }
   function slotHtml(p, f) {
+    var cap = phCap(f);
     return '<div class="cs-slots">' + phoneSlots(p, f).map(function (n, i) {
-      var marks = ""; for (var k = 1; k <= PH_SLOTS; k++) marks += '<i class="' + (n >= k ? "used" : "") + '"></i>';
-      return '<div class="pl-' + SLOT_PL[i] + '"><b>' + SLOT_APP[i] + '</b><span>' + n + ' / ' + PH_SLOTS + '</span><em>' + marks + '</em><small>' + (n > PH_SLOTS ? "Over target" : n === PH_SLOTS ? "Full" : (PH_SLOTS-n) + " open") + "</small></div>";
+      var slots = Math.max(PH_TARGET, Math.min(n, cap)), marks = ""; for (var k = 1; k <= slots; k++) marks += '<i class="' + (n >= k ? "used" : "") + '"></i>';
+      return '<div class="pl-' + SLOT_PL[i] + '"><b>' + SLOT_APP[i] + '</b><span>' + n + ' / ' + slots + '</span><em>' + marks + '</em><small>' + (n > slots ? "Over target" : n === slots ? "Full" : (slots-n) + " open") + "</small></div>";
     }).join("") + "</div>";
   }
   /* 10 Dec 2026 (Luke: "in the phones section make each phone clearer"): one card per phone, read top to bottom:
@@ -3725,14 +3728,14 @@
   function phonesListHtml(f) {
     f = livePhones(f);
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
-    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, PH_SLOTS-n); }); }, [0,0,0]);
+    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, PH_TARGET-n); }); }, [0,0,0]);
     if (!ph.length) return farmLight(f) + '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. Check the connection to the Mac mini.</p></section>';
     var connected = ph.filter(function (p) { return p.online; }).length;
     var availability = connected === ph.length ? "" : "<small>Slot counts include offline phones.</small>";
     var status = ph.length === 1 ? "1 iPhone " + (connected ? "online" : "offline") : connected + " of " + ph.length + " iPhones online";
     var summary = '<div class="cs-fleet"><strong>' + (state.farmStale || !f.online ? "Last report · " : "") + status +
       '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b> <b>' + free[2] + ' YouTube</b>' + availability + '</div>';
-    var help = fold("how", "su-how", "How the phones work", '<p class="dmeta">Allow three accounts per app on each phone. The Mac mini runs posts, warm-ups and checks.</p><p class="dmeta su-own">You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>');
+    var help = fold("how", "su-how", "How the phones work", '<p class="dmeta">Allow two accounts per app on each phone. A phone that already has a third signed in shows a third slot. The Mac mini runs posts, warm-ups and checks.</p><p class="dmeta su-own">You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>');
     return farmLight(f) + summary + onePhoneHtml(f) + ph.map(function (p) { return phoneCard(p, f); }).join("") + help;
   }
   function farmBodyHtml() {
