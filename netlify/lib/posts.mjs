@@ -225,6 +225,10 @@ export const OWN_KINDS = [
   { key: "anime", label: "Anime Edits", group: "anime" },
   { key: "stock", label: "Female power (English)", group: "stock" },
   { key: "stock-hers", label: "Female power (English) · her photos & videos", group: "stock", hers: true },
+  /* 2 Jan 2027 (Luke: "those need to be added in as a category so we can choose from when we're uploading"): the upload
+     categories (edits.mjs GROUPS upload: true) */
+  { key: "couples", label: "Couples & romance", group: "couples" },
+  { key: "memes", label: "Memes", group: "memes" },
 ];
 /* 26 Dec 2026 (Luke: "if i want to add a video myself, which i will do a lot, for the new niches"): + one
    choice per named "Not set yet" niche (banks.mjs ownNicheName), key "niche:<page id>", labelled with its name. Such an

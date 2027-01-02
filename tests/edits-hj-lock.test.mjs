@@ -154,7 +154,7 @@ test("GET posts: one plain line while no niche gets hers; gone once one does; th
   assert.equal(a.j.hersLine, B.HERS_NONE);
   assert.ok(a.j.items.find((x) => x.id === HERS.name).hers);
   assert.equal(a.j.items.find((x) => x.id === STOCK.name).hers, undefined);
-  assert.deepEqual(a.j.uploadKinds.map((k) => k.label), ["Movie edits", "Anime Edits", "Female power (English)", "Female power (English) · her photos & videos"]);
+  assert.deepEqual(a.j.uploadKinds.map((k) => k.label), ["Movie edits", "Anime Edits", "Female power (English)", "Female power (English) · her photos & videos", "Couples & romance", "Memes"]);
   await turnOn(store);
   const b = await call("/api/edits/posts", { method: "GET", store });
   assert.equal(b.j.hersLine, undefined);
@@ -191,7 +191,7 @@ test("upload: the category is required; her photos & videos files it under Femal
     const r = await call("/api/edits/posts/upload/begin", { body: { size: 10, sha256: sha("x" + kind), kind }, store });
     assert.equal(r.s, 400, String(kind));
     assert.equal(r.j.code, "kind");
-    assert.match(r.j.error, /^Choose a category: Movie edits, Anime Edits, Female power \(English\) or Female power \(English\) · her photos & videos\.$/);
+    assert.match(r.j.error, /^Choose a category: Movie edits, Anime Edits, Female power \(English\), Female power \(English\) · her photos & videos, Couples & romance or Memes\.$/);
   }
   const ok = await call("/api/edits/posts/upload/begin", { body: { size: 10, sha256: sha("hers"), kind: "stock-hers" }, store });
   assert.equal(ok.s, 200, ok.text);
@@ -203,7 +203,7 @@ test("upload: the category is required; her photos & videos files it under Femal
 
 test("sample: GET posts says the upload categories; the sample niches get hers exactly when they post Female power (English)", () => {
   const p = Sample.samplePosts(NOW);
-  assert.deepEqual(p.uploadKinds.map((k) => k.key), ["movie", "anime", "stock", "stock-hers"]);
+  assert.deepEqual(p.uploadKinds.map((k) => k.key), ["movie", "anime", "stock", "stock-hers", "couples", "memes"]);
   /* 11 Dec 2026 (hers-default; intended change): by default, a Female power (English) niche gets them */
   assert.ok(p.pages.every((x) => x.herPhotos === x.styles.includes("stock")));
   assert.ok(Sample.sampleSetup().pages.every((x) => x.herPhotos === x.styles.includes("stock")));

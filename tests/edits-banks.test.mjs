@@ -96,7 +96,7 @@ test("setup + presets + pages: made, edited, retired; the answers the page draws
   const empty = await call("/api/edits/setup", { store, env: NO_DRIVE });
   assert.equal(empty.s, 200, empty.text);
   /* 7 Dec 2026 (Make rework): intended change, setup also says the three groups (each with its low-stock line) */
-  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["anime", "Anime Edits", 0, 0], ["stock", "Female power (English)", 5, 0]]);
+  assert.deepEqual(empty.j.groups.map((g) => [g.key, g.label, g.threshold, g.ready]), [["movie", "Movie edits", 5, 0], ["anime", "Anime Edits", 0, 0], ["stock", "Female power (English)", 5, 0], ["couples", "Couples & romance", 0, 0], ["memes", "Memes", 0, 0]]); /* 2 Jan 2027: + the upload categories */
   delete empty.j.groups;
   assert.deepEqual(empty.j.uploads, { pages: {}, checked: {}, issues: [], max: 3 }, "8 Dec 2026: each account's day (none yet); no posts-a-day slots, at most 3 a day"); delete empty.j.uploads;
   assert.deepEqual(empty.j, { families: B.FAMILIES, presets: [], pages: [], posters: ["Luke", "Lilian"], defaultThreshold: 5 });
@@ -240,9 +240,9 @@ test("GET posts: items with their style, the banks, taken, low, pages and poster
   assert.ok(Object.prototype.hasOwnProperty.call(await rec(store, "touchme__movie-dialogue__old2"), "presetId"));
   assert.equal((await rec(store, "touchme__movie-dialogue__old2")).presetId, null, "no job: Unsorted, decided once");
   /* 7 Dec 2026 (Make rework): intended change, one bank per group (all three), low per group */
-  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 1, true], ["anime", 0, false], ["stock", 0, true], ["unsorted", 2, false]]);
+  assert.deepEqual(r.j.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 1, true], ["anime", 0, false], ["stock", 0, true], ["couples", 0, false], ["memes", 0, false], ["unsorted", 2, false]]);
   assert.deepEqual(r.j.low[0], { group: "movie", presetId: "movie", name: "Movie edits", ready: 1, threshold: 5, text: "Movie edits is running low: 1 ready" });
-  assert.deepEqual(r.j.groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 5]]);
+  assert.deepEqual(r.j.groups.map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 5], ["couples", 0], ["memes", 0]]);
   assert.deepEqual(r.j.pages.map((x) => x.id), [pg.id]);
   assert.deepEqual(r.j.posters, ["Luke", "Lilian"]);
   assert.deepEqual(r.j.taken, []);
@@ -382,7 +382,7 @@ test("GET tracking: every take per page with its posted status; days 1..60", asy
   const it = t.j.pages[0].items[0];
   /* 7 Dec 2026 (Make rework): intended change, a take is named by its group */
   assert.deepEqual([it.edit, it.state, it.by, it.presetName, Object.keys(it.platforms)], [NAME, "missing", "Luke", "Movie edits", ["tiktok", "instagram"]]);
-  assert.deepEqual(t.j.groups.map((g) => g.key), ["movie", "anime", "stock"]);
+  assert.deepEqual(t.j.groups.map((g) => g.key), ["movie", "anime", "stock", "couples", "memes"]);
   assert.deepEqual(t.j.counts, { downloaded: 0, posted: 0, day: 0, missing: 1, nohandle: 0 });
 });
 
@@ -405,7 +405,7 @@ test("?sample=1: setup, posts, tracking, overview and review answer made-up data
      TikTok, said saved, red); it was one */
   /* 7 Dec 2026 (Make rework): intended change, the banks are the three groups; Bad girl and Girl Power (BR) are low */
   assert.ok(posts.banks.length && posts.taken.length === 7, "review, 5 Dec 2026: seven held, the same edits as Posted's held items");
-  assert.deepEqual(posts.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 1, false], ["stock", 2, true]]);
+  assert.deepEqual(posts.banks.map((b) => [b.id, b.ready, b.low]), [["movie", 10, false], ["anime", 1, false], ["stock", 2, true], ["couples", 0, false], ["memes", 0, false]]);
   assert.deepEqual(posts.low.map((x) => x.group), ["stock"]);
   for (const path of ["presets", "presets/retire", "pages", "pages/retire", "posts/take", "posts/putback", "posts/sort", "posts/posted", "groups", "ideas", "ideas/skip"]) {
     const r = await post(store, path + "?sample=1", { family: "movie", name: NAME, fields: HB, page: "pgsample01", by: "Luke", preset: "psample01" });

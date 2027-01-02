@@ -38,7 +38,7 @@ test("server: a Female power (Brazil) job is refused, even when an older Mac sti
 test("Set up: no Female power (Brazil) family; a style for it is refused", async () => {
   assert.equal(B.FAMILIES.find((f) => f.key === "lines"), undefined);
   assert.throws(() => B.cleanFields("movie", { mood: "sexy", genre: "romance", editStyle: "girlpower" }), /^EditsError: Edit style: /);
-  await assert.rejects(B.savePreset(memoryDesk(), NOW, { family: "lines", name: "Girl Power 1", fields: { editStyle: "girlpower" } }), /^EditsError: Family: Movie edits, Anime Edits or Female power \(English\)\.$/);
+  await assert.rejects(B.savePreset(memoryDesk(), NOW, { family: "lines", name: "Girl Power 1", fields: { editStyle: "girlpower" } }), /^EditsError: Family: Movie edits, Anime Edits, Female power \(English\), Couples & romance or Memes\.$/);
 });
 
 /* ---------- made before 19 Dec 2026: still reads ---------- */

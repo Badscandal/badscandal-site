@@ -2,7 +2,7 @@
    pending request's video. A booking takes a copy, never a live link to a draft. */
 import { randomUUID, createHash } from "node:crypto";
 import { mutate } from "./staff.mjs";
-import { EditsError } from "./edits.mjs";
+import { EditsError, groupLabel, isUploadGroup } from "./edits.mjs";
 import { isVoice, mayReadUpload } from "./upload-planner.mjs";
 import { stripHashtags } from "./hashtags.mjs";
 
@@ -110,6 +110,9 @@ function validRef(ref) {
 /* 26 Dec 2026 (Luke: "add a video myself ... for the new niches"): a video uploaded for one named niche
    (group "own", posts.mjs ownNicheKinds) tells Codex its niche's name as the category, the name it was filed with */
 const ownCategory=r=>r.group==="own" && typeof r.ownLabel==="string" ? r.ownLabel.replace(/[\u0000-\u001f<>]/g," ").trim().slice(0,60) : "";
+/* 2 Jan 2027: an upload category (Couples & romance, Memes) goes by its name too: the Mac's caption worker knows the Make
+   kinds by key and takes any other short name as "<name> niche video" (mac-worker library_captions.py kind_text) */
+const uploadCategory=r=>isUploadGroup(r.group) ? groupLabel(r.group) : "";
 export async function waitingKeys(store) {
   return (await store.list({prefix:PREFIX})).blobs||[];
 }
@@ -129,7 +132,7 @@ export async function waiting(store,now,titles={}) {
       if(now-ref.at>600000 && r?.libraryCaption?.pointer!==k)await store.delete(k).catch(()=>{});
       continue;
     }
-    result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":ownCategory(r)||r.group,
+    result.push({name:r.name,version:ref.version,sha256:r.sha256,size:r.size,chunks:r.chunks,category:r.hers?"stock-hers":ownCategory(r)||uploadCategory(r)||r.group,
       song:Object.hasOwn(titles,r.song)?titles[r.song]:"",rewrite:!!(r.libraryCaption.previous||r.libraryCaption.retryOf),
       hashtags:false,...voiceOf(r.libraryCaption)});
     if(result.length>=2)break;

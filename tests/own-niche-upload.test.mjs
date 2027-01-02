@@ -24,13 +24,14 @@ const KEY = "niche:" + NICHE.id;
 test("the niche's own upload choice: only a live, named niche that is Not set yet", () => {
   const kinds = P.uploadKinds([NICHE, MOVIE, { ...NICHE, id: "pgunnamed", name: "@made_up_x" }, { ...NICHE, id: "pgretired", name: "Made up gone", retired: true },
     { ...NICHE, id: "pgblank", name: "  " }, { ...NICHE, id: "pgtyped", name: "Made up typed", notSet: false, family: "movie", styles: ["movie"] }]);
-  assert.deepEqual(kinds.slice(0, 4).map((k) => k.key), ["movie", "anime", "stock", "stock-hers"], "the existing kinds first, unchanged");
-  assert.deepEqual(kinds.slice(4), [{ key: KEY, label: "Made up dance", group: "own", ownPage: NICHE.id }]);
+  /* 2 Jan 2027: + the upload categories, still before the niches */
+  assert.deepEqual(kinds.slice(0, 6).map((k) => k.key), ["movie", "anime", "stock", "stock-hers", "couples", "memes"], "the existing kinds first, unchanged");
+  assert.deepEqual(kinds.slice(6), [{ key: KEY, label: "Made up dance", group: "own", ownPage: NICHE.id }]);
   assert.deepEqual(P.kindsOut([NICHE]).at(-1), { key: KEY, label: "Made up dance", ownPage: NICHE.id });
   assert.deepEqual(P.uploadKinds([]).map((k) => k.key), P.OWN_KINDS.map((k) => k.key));
   assert.equal(P.kindFor("niche:pgmadeupmovie", [NICHE, MOVIE]), null);
-  /* the sample has no such niche: its kinds are the four as before */
-  assert.deepEqual(samplePosts(NOW).uploadKinds.map((k) => k.key), ["movie", "anime", "stock", "stock-hers"]);
+  /* the sample has no such niche: its kinds are the six categories */
+  assert.deepEqual(samplePosts(NOW).uploadKinds.map((k) => k.key), ["movie", "anime", "stock", "stock-hers", "couples", "memes"]);
 });
 
 test("mayTake / mayPost: an own video goes to its niche only; nothing else changes", () => {

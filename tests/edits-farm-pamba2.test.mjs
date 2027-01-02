@@ -219,10 +219,11 @@ test("follow list: pasted handles and links, at most 50 waiting, one follow_list
   const out = await sync(store, {}, NOW, { [TT]: { status: "warming", warmDay: 3 } });
   /* 19 Dec 2026 (intended change): the list is optional and saving it no longer turns the account's follows on; that
      is the switch in Settings (tests/farm-follow-setting.test.mjs). It was {on: true, perDay: 1, fromDay: 8}. */
-  assert.deepEqual(out.settings.accounts.find((a) => a.id === TT).follow, { on: false, perWeek: 5, fromDay: 8 });
+  /* 2 Jan 2027 (Luke): a new account starts with follows on from day 1 */
+  assert.deepEqual(out.settings.accounts.find((a) => a.id === TT).follow, { on: true, perWeek: 5, fromDay: 1 });
   let f = (await F.account(store, TT, NOW)).follow;
-  assert.equal(f.startsDay, "2026-12-13", "warm-up day 8");
-  assert.equal(f.started, false);
+  assert.equal(f.startsDay, "2026-12-08", "from day 1 (2 Jan 2027: new accounts follow from their first day)");
+  assert.equal(f.started, true, "2 Jan 2027: follows on from day 1, so they have started");
   await sync(store, { activity: [{ id: "actfol001", account: TT, at: NOW + H, kind: "follow", status: "completed", handle: "@one_page", text: "Followed.", shots: [] },
     { id: "actfol002", account: TT, at: NOW + 2 * H, kind: "follow", status: "failed", handle: "two_page", text: "No such account.", shots: [] }] }, NOW + 3 * H, { [TT]: { status: "warming", warmDay: 3 } });
   f = (await F.account(store, TT, NOW + 3 * H)).follow;

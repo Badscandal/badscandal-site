@@ -34,7 +34,7 @@
      edit, take and platform (banks/alerted.json); Social Farm's Home lists them (redLines). */
 import { mutate, spDay, spStamp, dayWords, secretIn, StaffError, sendMessage } from "./staff.mjs";
 import { MOODS } from "./moods.mjs";
-import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, cleanLine, filmWords, groupLabel, groupOfJob, groupOfStyle } from "./edits.mjs";
+import { CAPTIONS, EDIT_STYLES, EditsError, GENRES, GROUPS, STYLES, UPLOAD_GROUPS, cleanLine, filmWords, groupLabel, groupOfJob, groupOfStyle, isUploadGroup } from "./edits.mjs";
 
 /* A family = a broad kind of content. A new family is one line here; its editStyles must be ones the Mac makes.
    7 Dec 2026 (Make rework, Luke: "do away with the need for us to categorise things, things auto-categorised"): a family
@@ -48,6 +48,11 @@ export const FAMILIES = [
   /* 6 Dec 2026: Female power (PR #154): Storyblocks stock, not films */
   { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] }, /* 11 Dec 2026: + Herself Journal (her photos & videos) */
   /* 19 Dec 2026: Female power (Brazil) (family "lines") is gone: edits.mjs RETIRED_GROUPS */
+  /* 2 Jan 2027 (Luke: "those need to be added in as a category so we can choose from when we're uploading"): upload
+     categories (edits.mjs GROUPS upload: true). No edit style: the Mac makes nothing for them, a preset can't be saved
+     for them, Luke uploads the finished videos. An account picks them in What it posts like any other. */
+  { key: "couples", label: "Couples & romance", editStyles: [], upload: true },
+  { key: "memes", label: "Memes", editStyles: [], upload: true },
 ];
 /* 11 Dec 2026 (Luke: "female power and herself journal are mixed same thing … just needs options in make"): Herself
    Journal (edit style journal, her own photos and videos) is part of Female power (English), not a family of its own.
@@ -59,7 +64,7 @@ const aliasRec = (x) => {
   const fam = famKey(x.family), styles = Array.isArray(x.styles) ? [...new Set(x.styles.map(famKey))] : x.styles;
   return fam === x.family && (!Array.isArray(x.styles) || styles.length === x.styles.length && styles.every((k, i) => k === x.styles[i])) ? x : { ...x, family: fam, styles };
 };
-export { GROUPS };
+export { GROUPS, UPLOAD_GROUPS, isUploadGroup };
 /* exactly Make's options a style may fix (a later renderer option is one entry here once the Mac mini knows it) */
 export const PRESET_FIELDS = ["mood", "genre", "editStyle", "styles", "caption", "couple"];
 export const DEFAULT_THRESHOLD = 5;
@@ -304,6 +309,12 @@ export const isOwnFiled = (rec) => !!rec && typeof rec === "object" && (rec.grou
 export const ownPageOf = (rec) => (isOwnFiled(rec) && typeof rec.ownPage === "string" ? rec.ownPage : "");
 const ownMatch = (page, rec) => !!page && !page.retired && !!ownPageOf(rec) && page.id === ownPageOf(rec);
 export const mayPost = (page, rec) => (!isHers(rec) || getsHers(page)) && (!isOwnFiled(rec) || ownMatch(page, rec));
+/* 2 Jan 2027: the groups whose video books the niche's WHOLE group (TikTok, then Instagram, then its phone YouTube), so
+   the same video reaches all three: Movie edits, Anime Edits, a named niche's own videos, Female power (English) on a
+   niche that gets her photos, and (Luke: "it should go to all three of those accounts") the upload categories.
+   farm.mjs calendarPair / phonePair and the New post picker (js/hq-edits.js plannerPairs) keep the same list. */
+export const WHOLE_GROUPS = ["anime", "movie", OWN_GROUP, ...UPLOAD_GROUPS];
+export const booksWhole = (group, page) => WHOLE_GROUPS.includes(group) || (group === "stock" && getsHers(page));
 export const HERS_NONE = "Her photos & videos: no niche gets these yet. Check the account group for Female power (English) in Accounts.";
 /* 11 Dec 2026 (Luke: "movie edits is locked to the correct accounts i wanna do the same with these, that once an
    instagram account and tiktok account exist in one type of content it asks lock to these accounts and that niche is
@@ -691,7 +702,8 @@ export function groupsFrom(doc, presets = []) {
     let thr = Number.isInteger(saved[g.key]) ? saved[g.key] : null;
     if (thr == null) {
       const live = presets.filter((p) => p && p.family === g.key && !p.retired && Number.isInteger(Number(p.threshold)));
-      thr = live.length ? Math.max(...live.map((p) => Number(p.threshold))) : g.key === "anime" ? 0 : DEFAULT_THRESHOLD;
+      /* 2 Jan 2027: an upload category never warns by itself (nothing can "make more"); Post can still set a line */
+      thr = live.length ? Math.max(...live.map((p) => Number(p.threshold))) : g.key === "anime" || isUploadGroup(g.key) ? 0 : DEFAULT_THRESHOLD;
     }
     return { key: g.key, label: g.label, threshold: thr };
   });

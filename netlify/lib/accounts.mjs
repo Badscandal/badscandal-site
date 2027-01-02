@@ -14,7 +14,8 @@
    retired (never deleted: old takes and sightings still point at it). A TikTok or Instagram account also gets its
    entry on the iPhone farm (netlify/lib/farm.mjs), tied to the same record, unless the person says it is posted by
    hand. @badscandal and @badscandalfanedits may be listed (posted by hand) and are never put on the farm. YouTube is
-   never touched by the farm: Laura posts there once she has confirmed access (uploads.mjs setChannelAccess). */
+   never touched by the farm: Laura posts there once she has confirmed access (uploads.mjs setChannelAccess).
+   (Since 23 Dec 2026 a channel runs on a farm phone once it is put there: farm.mjs setYoutube.) */
 import * as B from "./banks.mjs";
 import * as F from "./farm.mjs";
 import { EditsError } from "./edits.mjs";
@@ -212,12 +213,30 @@ export async function saveNiche(store, now, body) {
 
 /* ---------- Accounts set up on the Mac (10 Dec 2026, Luke: "add all the accounts") ----------
    farm-link (on the Mac, private) sends the accounts Luke set up on a farm phone, once, in its sync:
-     newAccounts: [{key, tiktok?, instagram?, phone, posts, searchTerms?}]   (at most 6)
-   Each one goes in through saveNiche / saveAccount like + Add account: its TikTok and Instagram are one niche (YouTube
-   comes later), it is put on that phone, and a NEW farm account gets the niche searches for its warm-ups. A handle
-   HQ already has is never changed (Luke may have set it up differently, or taken it out on purpose: farm-link only
-   ever sends a page once). Handles live on the Mac, never in this public repo. -> [{key, status: added|exists|
-   failed, added: [ids], why?}] */
+     newAccounts: [{key, phone, posts, tiktok?, instagram?, youtube?, searchTerms?, ready?}]   (at most 6)
+   Each one goes in through saveNiche / saveAccount like + Add account: its handles are one niche, it is put on that
+   phone, and a NEW farm account gets the niche searches for its warm-ups. A handle HQ already has is never changed
+   (Luke may have set it up differently, or taken it out on purpose: farm-link only ever sends a page once). Handles live
+   on the Mac, never in this public repo. -> [{key, status: added|exists|failed, added: [ids], why?}]
+   2 Jan 2027 (Luke: three new profiles on one phone, "these three accounts already warmed, long time warmed ... 100%
+   ready to begin posting"; a memes niche on another, "those need to go into seven days of warming"):
+   - youtube: the channel's @handle. It joins the niche and goes on the same phone (farm.mjs setYoutube, the same as
+     Accounts' "Add to a phone"): its warm-up searches and pace follow the niche's TikTok. It needs the phone to have
+     checked in with HQ before (a phone new in this same sync isn't known yet): until then the row says failed, farm-link
+     sends it again next sync, and the handles HQ now holds go straight to the phone then (the path below).
+   - posts: the niche's categories. ready: true = an established account: HQ keeps posts as What it posts (not "Not set
+     yet"), no app is marked still warming up, and its farm accounts need no warm-up days (Already warmed), so posts can
+     be booked at once. Without ready the 11 Dec rule stands (Luke sets the niche up in Accounts), with one exception kept
+     on purpose: an UPLOAD category (Couples & romance, Memes) is kept. Nothing reaches such a niche but the videos Luke
+     uploads for it himself, and none can be booked before its farm accounts finish their warm-up (farm.mjs calendarPair
+     wants every app posting), so Luke can plan the memes niche's uploads during its 7 days. A Make category (Movie edits,
+     Anime Edits, Female power) without ready stays "Not set yet" as before (farm-link's old default was ["stock"]). */
+export function farmPosts(v, ready) {
+  if (!Array.isArray(v)) return [];
+  const keys = [...new Set(v.map((x) => B.famKey(String(x == null ? "" : x).trim())))].filter((k) => !!B.familyOf(k));
+  return ready ? keys : keys.filter((k) => B.isUploadGroup(k));
+}
+const FARM_APPS = [...F.FARM_PLATFORMS, "youtube"];
 export async function addFromFarm(store, now, list) {
   const out = [];
   for (const n of (Array.isArray(list) ? list : []).slice(0, 6)) {
@@ -226,37 +245,107 @@ export async function addFromFarm(store, now, list) {
     try {
       const phone = String(n.phone || "");
       if (!/^[A-Za-z0-9-]{8,60}$/.test(phone)) fail("No phone for it.");
+      const ready = n.ready === true, posts = farmPosts(n.posts, ready);
       const handles = {};
-      for (const pl of F.FARM_PLATFORMS) { const h = B.cleanHandle(n[pl], pl); if (h) handles[pl] = h; }
+      for (const pl of FARM_APPS) { const h = B.cleanHandle(n[pl], pl); if (h) handles[pl] = h; }
       const given = Object.keys(handles);
       if (!given.length) fail("No @handle.");
       const pages = await B.readPagesStrict(store);
       const fresh = given.filter((pl) => !holderOf(pages, pl, handles[pl]));
       const terms = Array.isArray(n.searchTerms) ? n.searchTerms : null;
+      /* the farm's warm-up for a new farm account: the niche searches, and none of the 7 days for an established one */
+      const warming = terms || ready ? { ...(terms ? { searchTerms: terms } : {}), ...(ready ? { daysNeeded: 0 } : {}) } : null;
+      /* the channel onto this phone (a channel HQ already runs on a phone, or the farm knows, stays as it is) */
+      const channel = async (pg) => {
+        const res = await F.setYoutube(store, { page: pg.id, handle: handles.youtube, phone }, now);
+        if (ready && res && res.account) await F.saveSettings(store, { account: res.account.id, warming: { daysNeeded: 0 } }, now);
+        return res && res.account ? res.account.id : accId("youtube", handles.youtube);
+      };
+      /* 2 Jan 2027: ready: a niche still "Not set yet" gets the categories farm-link sends (a set one is Luke's, kept) */
+      const readyNiche = async (pl) => {
+        if (!ready || !posts.length) return;
+        const pg = holderOf(await B.readPagesStrict(store), pl, handles[pl]);
+        if (pg && B.isNotSet(pg)) await B.savePage(store, now, { id: pg.id, styles: posts });
+      };
       if (!fresh.length) {
         /* 10 Dec 2026 (Luke: "the black iphone has a new tiktok account so that should show up on the schedule and phones
            section"): HQ had the handle but it was never on the farm. It goes on the farm, on this phone, with its
            searches; the handle and its record are not touched. One the farm already knows (even switched off) stays as is */
         const known = (await F.readSettings(store)).accounts || [];
         const off = given.map((pl) => ({ pl, id: accId(pl, handles[pl]) })).filter((x) => !F.blocked(x.id) && !known.some((a) => a.id === x.id));
+        /* 2 Jan 2027 (review): handles Luke added in Accounts before the sync (Accounts puts them on the farm with no
+           phone): a TikTok / Instagram with no phone goes on this one, and a ready row still sets the niche's categories
+           and skips the warm-up days. A farm account switched off, or on another phone, is left alone */
+        const fixed = [];
+        if (ready) await readyNiche(given[0]);
+        for (const pl of given) {
+          const a = known.find((x) => x.id === accId(pl, handles[pl]));
+          if (!a || a.enabled === false || F.blocked(a.id)) continue;
+          const patch = {};
+          if (pl !== "youtube" && !a.phone) patch.phone = phone;
+          if (ready && a.warming && a.warming.daysNeeded !== 0) patch.warming = { daysNeeded: 0 };
+          if (Object.keys(patch).length) { await F.saveSettings(store, { account: a.id, ...patch }, now); fixed.push(a.id); }
+        }
+        const added = fixed;
         for (const x of off) {
           const pg = holderOf(pages, x.pl, handles[x.pl]);
-          await F.saveSettings(store, { account: x.id, phone, ...(pg ? { page: pg.id } : {}), ...(terms ? { warming: { searchTerms: terms } } : {}) }, now);
+          if (x.pl === "youtube") {
+            /* 2 Jan 2027: a channel on no phone yet (a failed first try, or added in Accounts) */
+            if (pg && !B.youtubeOnPhone(pg)) added.push(await channel(pg));
+            continue;
+          }
+          await F.saveSettings(store, { account: x.id, phone, ...(pg ? { page: pg.id } : {}), ...(warming ? { warming } : {}) }, now);
+          added.push(x.id);
         }
-        out.push(off.length ? { key, status: "added", added: off.map((x) => x.id), onFarm: true } : { key, status: "exists", added: [] });
+        out.push(added.length ? { key, status: "added", added, onFarm: true } : { key, status: "exists", added: [] });
         continue;
       }
       const had = given.find((pl) => !fresh.includes(pl));
-      if (had) for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
-      /* 11 Dec 2026 (Luke: "the niche is not set for those new phones ... set it that those are not set yet"): a niche
-         the farm adds is only warming up: "Not set yet" (no type), whatever farm-link sends; Luke sets it up in Accounts */
-      else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts: [], fromFarm: true });
-      for (const pl of fresh) {
-        const id = accId(pl, handles[pl]);
-        if (F.blocked(id)) continue;
-        await F.saveSettings(store, { account: id, phone, ...(terms ? { warming: { searchTerms: terms } } : {}) }, now);
+      if (had) {
+        for (const pl of fresh) await saveAccount(store, now, { platform: pl, handle: handles[pl], sameAs: accId(had, handles[had]) });
+        await readyNiche(had);
       }
-      out.push({ key, status: "added", added: fresh.map((pl) => accId(pl, handles[pl])) });
+      /* 11 Dec 2026 (Luke: "the niche is not set for those new phones ... set it that those are not set yet"): a niche
+         the farm adds is only warming up: "Not set yet" (no type); Luke sets it up in Accounts. 2 Jan 2027: unless
+         farm-link says it is ready, or it posts an upload category (farmPosts above) */
+      else await saveNiche(store, now, { ...Object.fromEntries(fresh.map((pl) => [pl, handles[pl]])), posts, fromFarm: true });
+      const ids = [];
+      for (const pl of fresh.filter((x) => x !== "youtube")) {
+        const id = accId(pl, handles[pl]);
+        ids.push(id);
+        if (F.blocked(id)) continue;
+        await F.saveSettings(store, { account: id, phone, ...(warming ? { warming } : {}) }, now);
+      }
+      /* 2 Jan 2027 (review): a channel HQ already has, on no phone and not on the farm, joins this phone with its new
+         TikTok / Instagram (a failure is sent back as failed, so farm-link sends the row again and the "all in HQ" path
+         above puts it on the phone) */
+      if (handles.youtube && !fresh.includes("youtube")) {
+        const id = accId("youtube", handles.youtube);
+        const pg = holderOf(await B.readPagesStrict(store), "youtube", handles.youtube);
+        const known = (await F.readSettings(store)).accounts || [];
+        if (pg && !B.youtubeOnPhone(pg) && !F.blocked(id) && !known.some((a) => a.id === id)) {
+          try { ids.push(await channel(pg)); }
+          catch (e) {
+            out.push({ key, status: "failed", added: ids.concat(id), why: ("YouTube @" + handles.youtube + " is in HQ but not on the phone yet: " + String((e && e.message) || e)).slice(0, 200) });
+            continue;
+          }
+        }
+      }
+      /* the channel last, so it takes the searches and pace of the niche's TikTok (farm.mjs setYoutube) */
+      if (fresh.includes("youtube")) {
+        const id = accId("youtube", handles.youtube);
+        const pg = holderOf(await B.readPagesStrict(store), "youtube", handles.youtube);
+        if (F.blocked(id) || !pg) ids.push(id);
+        else {
+          try { ids.push(await channel(pg)); }
+          catch (e) {
+            /* the channel is in HQ: farm-link sends the row again and the path above puts it on the phone */
+            out.push({ key, status: "failed", added: ids.concat(id), why: ("YouTube @" + handles.youtube + " is in HQ but not on the phone yet: " + String((e && e.message) || e)).slice(0, 200) });
+            continue;
+          }
+        }
+      }
+      out.push({ key, status: "added", added: ids });
     } catch (e) {
       out.push({ key, status: "failed", added: [], why: String((e && e.message) || e).slice(0, 200) });
     }
@@ -282,9 +371,13 @@ export function notSetMatches(pages, settings, state, farmPosts, takenPages) {
   const accs = (settings && Array.isArray(settings.accounts) ? settings.accounts : []).filter((a) => a && a.enabled !== false);
   const stAcc = (state && state.accounts) || {};
   const since = Date.parse("2026-12-10T00:00:00Z");
+  /* 2 Jan 2027: a one-off fix of what was stored on 11 Dec 2026: a niche made after that day is never touched (the
+     farm's ready niches and its upload-category niches, addFromFarm, keep What it posts even if the fix runs late) */
+  const until = Date.parse("2026-12-12T00:00:00Z");
   return (pages || []).filter((p) => {
     if (!p || p.retired || B.isNotSet(p) || p.youtube || p.herPhotos === true || B.lockedTypes(p).length) return false;
-    if (!(Date.parse(p.createdAt || "") >= since)) return false;
+    const made = Date.parse(p.createdAt || "");
+    if (!(made >= since && made < until)) return false;
     if (takenPages.has(p.id)) return false;
     const ids = F.FARM_PLATFORMS.filter((pl) => p[pl]).map((pl) => accId(pl, p[pl]));
     const mine = accs.filter((a) => ids.includes(a.id));

@@ -75,8 +75,9 @@ test("contract: the edit style and the renderer style; filed under Female power 
   assert.deepEqual(E.STYLES.find((x) => x.key === "hj-photo"), { key: "hj-photo", label: "Her photos & videos", hint: "one Female power (English) caption over her own photo or video", needsWorker: "journal" });
   assert.equal(E.groupOfStyle("hj-photo"), "stock");
   assert.equal(E.groupOfJob({ editStyle: "journal" }), "stock");
-  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "anime", "stock"]);
-  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "anime", "stock"]);
+  /* 2 Jan 2027: + the upload categories (no group or family for Herself Journal all the same) */
+  assert.deepEqual(E.GROUPS.map((g) => g.key), ["movie", "anime", "stock", "couples", "memes"]);
+  assert.deepEqual(B.FAMILIES.map((f) => f.key), ["movie", "anime", "stock", "couples", "memes"]);
   assert.deepEqual(B.FAMILIES.find((f) => f.key === "stock").editStyles, ["badgirl", "journal"]);
   assert.equal(B.familyOf("journal").key, "stock", "a page or preset saved with the old family reads as Female power (English)");
   assert.equal(E.reviewGenre({ style: "hj-photo" }), "femalepower", "filed under Female power (English) in Review");

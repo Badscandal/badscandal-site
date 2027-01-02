@@ -121,9 +121,10 @@ test("saveSettings: follow and engage are saved clamped, a part at a time, and n
   const saved = (await F.readSettings(store)).accounts[0];
   assert.deepEqual(saved.follow, { on: false, perWeek: 2, fromDay: 8 });
   assert.deepEqual(saved.engage, { on: true, comments: true });
-  /* a new account starts with follows off, quiet engagement on, comments off */
+  /* 2 Jan 2027 (Luke: "follows those can always be on with new accounts"): a new account starts with follows on from
+     day 1, quiet engagement on, comments off */
   r = await F.saveSettings(store, { account: IG }, NOW);
-  assert.deepEqual(r.account.follow, { on: false, perWeek: 5, fromDay: 8 });
+  assert.deepEqual(r.account.follow, { on: true, perWeek: 5, fromDay: 1 });
   assert.deepEqual(r.account.engage, { on: true, comments: false });
 });
 
@@ -260,7 +261,8 @@ test("page: each control sends its own part to farm/settings; the list is labell
   assert.match(f, /This list is saved for reference/);
   assert.doesNotMatch(f, /Follows are off for this account/, "the sample's Instagram account has follows on");
   const t = F.sampleAccount(NOW, "tiktok:example_page");
-  assert.match(H.followHtml(t), /Follows are off for this account\./);
+  /* 2 Jan 2027: a new account starts with follows on, so "off" is shown for one switched off */
+  assert.match(H.followHtml({ ...t, account: { ...t.account, follow: { ...t.account.follow, on: false } } }), /Follows are off for this account\./);
   assert.match(H.followHtml({ ...t, account: { ...t.account, trackOnly: true } }), /Track only: this account follows nobody\./);
   /* the sample's settings tab shows the rows */
   st.acTab = "settings";

@@ -283,7 +283,10 @@ export function paceWords(p) {
 }
 function newAccount(platform, handle, page) {
   return { id: idOf(platform, handle), platform, handle: handleOf(handle), page: page || null, phone: "", enabled: true, paused: false, warming: defaultWarming(), posting: defaultPosting(),
-    follow: defaultFollow(), engage: defaultEngage(), switches: defaultSwitches(), trackOnly: false };
+    /* 2 Jan 2027 (Luke: "follows those can always be on with new accounts, new accounts warming just can't post for first
+       7 days"): a NEW account starts with follows on from its first day (engagement is on by default). Accounts already
+       saved keep their own setting; defaultFollow (off) still fills a saved account that has no follow block */
+    follow: { ...defaultFollow(), on: true, fromDay: 1 }, engage: defaultEngage(), switches: defaultSwitches(), trackOnly: false };
 }
 /* the first two accounts (Luke, 8 Dec 2026: "the first accounts to get working is good_scandal (tiktok) and
    badscandalfans (instagram)"), in the account group that holds them (matched by handle), else unassigned */
@@ -1067,7 +1070,7 @@ export async function overview(store, now) {
   const daily = await dailySummary(store, now, all).catch(() => null);
   /* 9 Dec 2026: every account's totals (TikTok and Instagram from the phone, YouTube from Laura) and their sum */
   const totals = T.view(await T.read(store), now);
-  return { now, timezone: all.settings.timezone, windows: all.settings.windows, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily, totals,
+  return { now, timezone: all.settings.timezone, windows: all.settings.windows, perPhone: YOUTUBE_PER_PHONE /* 2 Jan 2027: the phone card's cap (hq-edits.js phCap) */, online: !!all.state.at && now - all.state.at < ONLINE_MS, lastSync: all.state.at || 0, daily, totals,
     phones: (all.state.phones || []).map((p) => ({ ...p, accounts: all.settings.accounts.filter((a) => a.phone === p.udid).map((a) => a.id),
       next: schedule.find((r) => accounts.some((a) => a.phone === p.udid && a.id === r.account) && (r.status === "scheduled" || r.status === "needs_caption") && (r.at || 0) >= now) || null })),
     accounts, schedule, counts: { scheduled: by(["needs_caption", "scheduled", "being_fixed"]), running: by(["in_progress"]), posted: by(["posted", "verified"]), failed: by(["failed", "not_visible"]), cancelled: by(["cancelled", "skipped"]) },
@@ -1137,11 +1140,12 @@ const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page
 const phoneShort = (page) => B.youtubeOnPhone(page);
 /* 26 Dec 2026 (Luke: two channels on one phone, "switch between the accounts by pressing the cogwheel"): the phone farm
    switches channels inside the YouTube app now, so a phone holds up to two, like its Instagram slots */
-export const YOUTUBE_PER_PHONE = 2;
+/* 2 Jan 2027 (Luke added a third profile on each app of one iPhone 12, YouTube included): three */
+export const YOUTUBE_PER_PHONE = 3;
 const oneChannel = (accounts, id, phone) => {
   const others = accounts.filter((a) => a.platform === "youtube" && a.id !== id && a.enabled && a.phone === phone);
   if (others.length >= YOUTUBE_PER_PHONE)
-    fail("That phone already runs " + others.map((o) => accLabel(o.id, o)).join(" and ") + ". A phone holds " + YOUTUBE_PER_PHONE + " YouTube channels.", 409, "phone");
+    fail("That phone already runs " + others.map((o) => accLabel(o.id, o)).join(", ").replace(/, ([^,]*)$/, " and $1") + ". A phone holds " + YOUTUBE_PER_PHONE + " YouTube channels.", 409, "phone");
 };
 /* POST accounts/youtube-phone {page, handle, phone} (the HQ owner): that page's YouTube channel runs in the YouTube app on this
    phone: warm-up first, then its Shorts after TikTok, like the page's other accounts. {page, phone: ""} takes it off.
@@ -2015,7 +2019,8 @@ async function calendarPair(b,rec,all,pages,accounts){
     fail("The accounts in this group changed. Choose the group again.",409,"pair");
   // New post reserves both phone slots or neither. Reject stale, partial
   // choices on preview, confirmation and retries. Existing moves keep their destinations.
-  if(rec.group==="anime" || rec.group==="movie" || rec.group===B.OWN_GROUP || (rec.group==="stock" && B.getsHers(pg))){
+  /* 2 Jan 2027: + the upload categories (Couples & romance, Memes): banks.mjs booksWhole */
+  if(B.booksWhole(rec.group,pg)){
     const live=B.livePlatforms(pg);
     for(const [index,platform] of ["tiktok","instagram"].entries()){
       const a=accounts[index], state=a && accStatus(all.state,a.id);
@@ -2034,7 +2039,7 @@ function phonePair(pair,rec,all,pg,accounts){
   if(!pg||pg.retired||!B.youtubeOnPhone(pg)||pair.phone!==true||pair.handle!==pg.youtube||accounts[0]?.id!==pair.source||
       accounts[0].platform!=="tiktok"||accounts.some(a=>a.page!==pg.id))bad("The accounts in this group changed. Choose the group again.");
   /* 26 Dec 2026: a named niche's own video books its whole group too (TikTok, then Instagram, then its phone YouTube) */
-  const apps=accounts.map(a=>a.platform), whole=["anime","movie",B.OWN_GROUP].includes(rec.group)||rec.group==="stock"&&B.getsHers(pg);
+  const apps=accounts.map(a=>a.platform), whole=B.booksWhole(rec.group,pg); /* 2 Jan 2027: + the upload categories */
   if(whole&&!apps.includes("instagram"))bad("Check Instagram in Farm and choose the full account group again.");
   for(const a of accounts){
     const st=accStatus(all.state,a.id);
