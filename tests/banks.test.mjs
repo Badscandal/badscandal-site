@@ -18,8 +18,10 @@ test("the constants: two families (Movie edits, Stock edits), Make's six options
   /* 7 Dec 2026 (Make rework): intended change, the families are the three GROUPS now, named as Make's cards name them
      ("Female power (English)"); the keys stay, so every saved page keeps its family.
      19 Dec 2026: Female power (Brazil) (family "lines") is gone from the families and the groups */
-  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "anime", label: "Anime Edits", editStyles: ["anime"] }, { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] }]);
-  assert.deepEqual(B.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"]]);
+  assert.deepEqual(B.FAMILIES, [{ key: "movie", label: "Movie edits", editStyles: ["dialogue", "lyric", "flow"] }, { key: "anime", label: "Anime Edits", editStyles: ["anime"] }, { key: "stock", label: "Female power (English)", editStyles: ["badgirl", "journal"] },
+    /* 2 Jan 2027: + the two upload categories (no edit style) */
+    { key: "couples", label: "Couples & romance", editStyles: [], upload: true }, { key: "memes", label: "Memes", editStyles: [], upload: true }]);
+  assert.deepEqual(B.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"], ["couples", "Couples & romance"], ["memes", "Memes"]]);
   assert.deepEqual(B.PRESET_FIELDS, ["mood", "genre", "editStyle", "styles", "caption", "couple"]);
   assert.equal(B.DEFAULT_THRESHOLD, 5);
   assert.deepEqual(B.POSTERS, ["Luke", "Lilian"]);
@@ -68,7 +70,7 @@ test("a style is checked with Make's sentences, except the song/mood fit and the
   await no(make({ ...HB, caption: "lyrics" }), /^Dialogue scene has no captions: leave captions out\.$/);
   await no(make({ mood: "heartbreak", genre: "romance", editStyle: "lyric", caption: "karaoke" }), /^Captions: Lyrics, One line, None or Mix\.$/);
   for (const t of [-1, 101, 2.5, "lots"]) await no(make(HB, { threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
-  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Anime Edits or Female power \(English\)\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
+  await no(B.savePreset(s, NOW, { family: "flow", name: "Flow 1", fields: HB }), /^Family: Movie edits, Anime Edits, Female power \(English\), Couples & romance or Memes\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
   await no(make(HB, { name: "x" }), /^The style's name: 2 to 40 characters\.$/);
   await no(make(HB, { name: "x".repeat(41) }), /^The style's name: 2 to 40 characters\.$/);
   /* an edit style a family doesn't have is refused (a made-up second family for the test) */
@@ -116,7 +118,7 @@ test("pages: a name, a family, optional handles (the @ is dropped), run by (free
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "bad handle!" }), /^TikTok handle: letters, digits, dots and underscores, 2 to 30 characters \(the @ is optional\)\.$/);
   await no(B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", instagram: "x" }), /^Instagram handle:/);
   await no(B.savePage(s, NOW, { family: "movie", name: "sample fan page" }), /^There is already a page called sample fan page\.$/);
-  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Anime Edits or Female power \(English\)\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
+  await no(B.savePage(s, NOW, { family: "flow", name: "Flow Page" }), /^Family: Movie edits, Anime Edits, Female power \(English\), Couples & romance or Memes\.$/ /* 7 Dec 2026 (Make rework): the groups' names */);
   const two = await B.savePage(s, NOW, { family: "movie", name: "Second Sample Page", tiktok: "example_page_two", runBy: "Lilian " + "x".repeat(60) });
   assert.equal(two.runBy.length, 40);
   /* an edit keeps what it doesn't send; "" clears a handle; the family is fixed */
@@ -147,17 +149,17 @@ test("low stock: per group (by the edit's style, else its old style's family); t
   const records = [...Array(5)].map(() => rec({ style: "movie-dialogue" })).concat([rec({ style: "movie-flow" }), rec({ presetId: "pa000001" }), rec({ style: "stock-badgirl" }), rec({ style: "stock-badgirl" }, "taken"),
     rec({ style: "anime-flow" }, "uploading"), rec({}), rec({ presetId: "pgone0001" }), rec({ presetId: "pc000001" }), rec({ group: "anime", style: "" })]);
   const counts = B.readyCounts(records, presets);
-  assert.deepEqual(counts, { unsorted: 2, movie: 7, anime: 1, stock: 2 }, "by style, then old style's family, then a group set by hand; taken and uploads don't count");
-  assert.deepEqual(B.groupsFrom(null, presets).map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 3]], "the line: the live old styles' highest (retired ones ignored), else 5 (Anime Edits: 0)");
-  assert.deepEqual(B.groupsFrom(null, []).map((g) => g.threshold), [5, 0, 5], "no old styles: 5 (Anime Edits: 0)");
-  assert.deepEqual(B.groupsFrom({ thresholds: { movie: 0, anime: 2 } }, presets).map((g) => g.threshold), [0, 2, 3], "a saved line wins");
+  assert.deepEqual(counts, { unsorted: 2, movie: 7, anime: 1, stock: 2, couples: 0, memes: 0 }, "by style, then old style's family, then a group set by hand; taken and uploads don't count");
+  assert.deepEqual(B.groupsFrom(null, presets).map((g) => [g.key, g.threshold]), [["movie", 5], ["anime", 0], ["stock", 3], ["couples", 0], ["memes", 0]], "the line: the live old styles' highest (retired ones ignored), else 5 (Anime Edits: 0)");
+  assert.deepEqual(B.groupsFrom(null, []).map((g) => g.threshold), [5, 0, 5, 0, 0], "no old styles: 5 (Anime Edits and the upload categories: 0)");
+  assert.deepEqual(B.groupsFrom({ thresholds: { movie: 0, anime: 2 } }, presets).map((g) => g.threshold), [0, 2, 3, 0, 0], "a saved line wins");
   /* 19 Dec 2026: the second low group is Anime Edits with a saved line of 5 (it was Female power (Brazil), which is gone) */
   const groups = B.groupsFrom({ thresholds: { anime: 5 } }, presets);
   assert.deepEqual(B.lowFrom(groups, counts).map((x) => [x.group, x.ready, x.threshold, x.text]), [["anime", 1, 5, "Anime Edits is running low: 1 ready"], ["stock", 2, 3, "Female power (English) is running low: 2 ready"]]);
   assert.deepEqual(B.lowFrom(groups, { ...counts, stock: 3 }).map((x) => x.group), ["anime"], "ready == line is not low");
   const banks = B.banksFrom(groups, counts);
-  assert.deepEqual(banks.map((b) => [b.id, b.name, b.ready, b.low]), [["movie", "Movie edits", 7, false], ["anime", "Anime Edits", 1, true], ["stock", "Female power (English)", 2, true], ["unsorted", "Not sorted", 2, false]]);
-  assert.deepEqual(B.banksFrom(groups, { ...counts, unsorted: 0 }).map((b) => b.id), ["movie", "anime", "stock"], "Not sorted only while it holds edits");
+  assert.deepEqual(banks.map((b) => [b.id, b.name, b.ready, b.low]), [["movie", "Movie edits", 7, false], ["anime", "Anime Edits", 1, true], ["stock", "Female power (English)", 2, true], ["couples", "Couples & romance", 0, false], ["memes", "Memes", 0, false], ["unsorted", "Not sorted", 2, false]]);
+  assert.deepEqual(B.banksFrom(groups, { ...counts, unsorted: 0 }).map((b) => b.id), ["movie", "anime", "stock", "couples", "memes"], "Not sorted only while it holds edits");
   /* lowStock reads the store; saving a line writes banks/groups.json only (the old styles are never rewritten) */
   const s = memoryDesk();
   await s.setJSON(B.PRESETS_KEY, presets);
@@ -168,8 +170,8 @@ test("low stock: per group (by the edit's style, else its old style's family); t
   assert.deepEqual(await B.saveGroupThreshold(s, NOW, { group: "anime", threshold: 0 }), { key: "anime", label: "Anime Edits", threshold: 0 });
   assert.deepEqual(await B.lowStock(s), [{ id: "low:stock", text: "Female power (English) is running low: 2 ready" }]);
   assert.deepEqual(await s.get(B.PRESETS_KEY, { type: "json" }), presets, "the old styles are kept as they were");
-  await no(B.saveGroupThreshold(s, NOW, { group: "flow", threshold: 2 }), /^Which group: Movie edits, Anime Edits or Female power \(English\)\?$/);
-  await no(B.saveGroupThreshold(s, NOW, { group: "lines", threshold: 2 }), /^Which group: Movie edits, Anime Edits or Female power \(English\)\?$/); /* 19 Dec 2026: gone */
+  await no(B.saveGroupThreshold(s, NOW, { group: "flow", threshold: 2 }), /^Which group: Movie edits, Anime Edits, Female power \(English\), Couples & romance or Memes\?$/);
+  await no(B.saveGroupThreshold(s, NOW, { group: "lines", threshold: 2 }), /^Which group: Movie edits, Anime Edits, Female power \(English\), Couples & romance or Memes\?$/); /* 19 Dec 2026: gone */
   for (const t of [-1, 101, 2.5, "lots"]) await no(B.saveGroupThreshold(s, NOW, { group: "movie", threshold: t }), /^Low-stock warning: a whole number from 0 to 100 \(0 = never warn\)\.$/);
   assert.deepEqual(await B.lowStock(memoryDesk()), [{ id: "low:movie", text: "Movie edits is running low: 0 ready" }, { id: "low:stock", text: "Female power (English) is running low: 0 ready" }]);
 });

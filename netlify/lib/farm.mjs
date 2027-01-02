@@ -1137,11 +1137,12 @@ const runsHere = (a, page) => a.platform !== "youtube" || (B.youtubeOnPhone(page
 const phoneShort = (page) => B.youtubeOnPhone(page);
 /* 26 Dec 2026 (Luke: two channels on one phone, "switch between the accounts by pressing the cogwheel"): the phone farm
    switches channels inside the YouTube app now, so a phone holds up to two, like its Instagram slots */
-export const YOUTUBE_PER_PHONE = 2;
+/* 2 Jan 2027 (Luke added a third profile on each app of one iPhone 12, YouTube included): three */
+export const YOUTUBE_PER_PHONE = 3;
 const oneChannel = (accounts, id, phone) => {
   const others = accounts.filter((a) => a.platform === "youtube" && a.id !== id && a.enabled && a.phone === phone);
   if (others.length >= YOUTUBE_PER_PHONE)
-    fail("That phone already runs " + others.map((o) => accLabel(o.id, o)).join(" and ") + ". A phone holds " + YOUTUBE_PER_PHONE + " YouTube channels.", 409, "phone");
+    fail("That phone already runs " + others.map((o) => accLabel(o.id, o)).join(", ").replace(/, ([^,]*)$/, " and $1") + ". A phone holds " + YOUTUBE_PER_PHONE + " YouTube channels.", 409, "phone");
 };
 /* POST accounts/youtube-phone {page, handle, phone} (the HQ owner): that page's YouTube channel runs in the YouTube app on this
    phone: warm-up first, then its Shorts after TikTok, like the page's other accounts. {page, phone: ""} takes it off.
@@ -2015,7 +2016,8 @@ async function calendarPair(b,rec,all,pages,accounts){
     fail("The accounts in this group changed. Choose the group again.",409,"pair");
   // New post reserves both phone slots or neither. Reject stale, partial
   // choices on preview, confirmation and retries. Existing moves keep their destinations.
-  if(rec.group==="anime" || rec.group==="movie" || rec.group===B.OWN_GROUP || (rec.group==="stock" && B.getsHers(pg))){
+  /* 2 Jan 2027: + the upload categories (Couples & romance, Memes): banks.mjs booksWhole */
+  if(B.booksWhole(rec.group,pg)){
     const live=B.livePlatforms(pg);
     for(const [index,platform] of ["tiktok","instagram"].entries()){
       const a=accounts[index], state=a && accStatus(all.state,a.id);
@@ -2034,7 +2036,7 @@ function phonePair(pair,rec,all,pg,accounts){
   if(!pg||pg.retired||!B.youtubeOnPhone(pg)||pair.phone!==true||pair.handle!==pg.youtube||accounts[0]?.id!==pair.source||
       accounts[0].platform!=="tiktok"||accounts.some(a=>a.page!==pg.id))bad("The accounts in this group changed. Choose the group again.");
   /* 26 Dec 2026: a named niche's own video books its whole group too (TikTok, then Instagram, then its phone YouTube) */
-  const apps=accounts.map(a=>a.platform), whole=["anime","movie",B.OWN_GROUP].includes(rec.group)||rec.group==="stock"&&B.getsHers(pg);
+  const apps=accounts.map(a=>a.platform), whole=B.booksWhole(rec.group,pg); /* 2 Jan 2027: + the upload categories */
   if(whole&&!apps.includes("instagram"))bad("Check Instagram in Farm and choose the full account group again.");
   for(const a of accounts){
     const st=accStatus(all.state,a.id);

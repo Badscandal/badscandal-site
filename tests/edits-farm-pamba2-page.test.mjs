@@ -208,9 +208,11 @@ test("Seven-day schedule keeps platform filters in the agenda and distinguishes 
   st.fsHide={scheduled:true};
   assert.doesNotMatch(H.schedHtml(f),/data-csevent=/);
   const html=H.phonesListHtml(f);
-  assert.match(html,/Open slots <b>2 TikTok<\/b> <b>2 Instagram<\/b> <b>3 YouTube<\/b>/);
-  assert.equal((html.match(/<small>Full<\/small>/g)||[]).length,2);
-  assert.match(html,/<b>YouTube<\/b><span>1 \/ 2<\/span>/);
+  /* 2 Jan 2027: three accounts per app on a phone (it was two) */
+  assert.match(html,/Open slots <b>4 TikTok<\/b> <b>4 Instagram<\/b> <b>5 YouTube<\/b>/);
+  assert.equal((html.match(/<small>Full<\/small>/g)||[]).length,0);
+  assert.equal((html.match(/<small>1 open<\/small>/g)||[]).length,2);
+  assert.match(html,/<b>YouTube<\/b><span>1 \/ 3<\/span>/);
   assert.deepEqual(f.phones[0].accounts,["tiktok:a","tiktok:a","instagram:b"]);
 });
 
@@ -229,10 +231,11 @@ test("Phones: an account switched off in Accounts leaves its phone's card, and Y
   const html=H.phonesListHtml(f);
   assert.doesNotMatch(html,/old_one|old_two|Stats read failed/);
   assert.match(html,/@new_one/);
-  assert.match(html,/<b>TikTok<\/b><span>1 \/ 2<\/span>/);
-  assert.match(html,/<b>Instagram<\/b><span>0 \/ 2<\/span>/);
-  assert.match(html,/<b>YouTube<\/b><span>1 \/ 2<\/span>/);
-  assert.match(html,/Open slots <b>1 TikTok<\/b> <b>2 Instagram<\/b> <b>1 YouTube<\/b>/);
+  /* 2 Jan 2027: three accounts per app on a phone (it was two) */
+  assert.match(html,/<b>TikTok<\/b><span>1 \/ 3<\/span>/);
+  assert.match(html,/<b>Instagram<\/b><span>0 \/ 3<\/span>/);
+  assert.match(html,/<b>YouTube<\/b><span>1 \/ 3<\/span>/);
+  assert.match(html,/Open slots <b>2 TikTok<\/b> <b>3 Instagram<\/b> <b>2 YouTube<\/b>/);
   assert.equal(f.accounts.length,4,"the farm's own list is left as it is");
 });
 

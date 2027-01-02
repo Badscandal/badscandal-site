@@ -59,7 +59,7 @@ const worker = (store, sub, body, o = {}) => call("/api/edits/" + sub, { method:
 
 /* ---------- groups ---------- */
 test("groups: a job, a decision or a post is filed by its style; POST groups sets a group's line (0-100), Luke's login only", async () => {
-  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"]]);
+  assert.deepEqual(E.GROUPS.map((g) => [g.key, g.label]), [["movie", "Movie edits"], ["anime", "Anime Edits"], ["stock", "Female power (English)"], ["couples", "Couples & romance"], ["memes", "Memes"]]); /* 2 Jan 2027: + the upload categories */
   /* 19 Dec 2026: Female power (Brazil) is gone from the groups; an edit made before still files under "lines" */
   for (const [style, g] of [["movie-dialogue", "movie"], ["movie-glow", "movie"], ["movie-retro", "movie"], ["movie-lyric", "movie"], ["movie-flow", "movie"], ["stock-badgirl", "stock"], ["gp-line", "lines"], ["vibe-wall", ""], ["", ""]]) assert.equal(E.groupOfStyle(style), g, style);
   assert.equal(E.groupOfJob({ editStyle: "girlpower" }), "lines");

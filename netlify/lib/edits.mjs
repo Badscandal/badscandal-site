@@ -168,7 +168,16 @@ export const GROUPS = [
   { key: "movie", label: "Movie edits", hint: "Portrait · 9:16" },
   { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics" },
   { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+  /* 2 Jan 2027 (Luke: "those need to be added in as a category so we can choose from when we're uploading. And it should
+     go to all three of those accounts"): two UPLOAD categories. Luke uploads the finished videos (New post); nothing
+     renders them, so they have no edit style, no renderer style and no Review (upload: true). An upload is filed under
+     its group (rec.group) and goes to the niche's TikTok, Instagram and YouTube together, like Movie edits. */
+  { key: "couples", label: "Couples & romance", hint: "your own uploads: couples and romance", upload: true },
+  { key: "memes", label: "Memes", hint: "your own uploads: funny videos and memes", upload: true },
 ];
+/* 2 Jan 2027: the groups only ever filled by uploads (no Make, no renderer, no Review) */
+export const UPLOAD_GROUPS = GROUPS.filter((g) => g.upload).map((g) => g.key);
+export const isUploadGroup = (k) => UPLOAD_GROUPS.includes(k);
 /* 19 Dec 2026 (Luke: "fully remove the brazilian female power from the hq farm the accounts section and from the
    creator section remove it all"): Female power (Brazil) (group "lines", edit style girlpower, renderer style gp-line,
    genre girlpowerbr) is gone. Nothing offers it and no new job, upload, niche or caption request takes it. An edit made

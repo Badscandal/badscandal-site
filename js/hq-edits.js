@@ -306,7 +306,9 @@
   function groupKeyOfStyle(st) { st = String(st || ""); return st === "anime-flow" ? "anime" : st === "stock-badgirl" ? "stock" : st === "hj-photo" ? "stock" /* 11 Dec 2026: her photos & videos are Female power (English) */ : /^movie-/.test(st) ? "movie" : ""; }
 
   /* the edit groups' names (an account's niche words use them) */
-  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "Portrait · 9:16" }, { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" }];
+  var GROUPS_DEF = [{ key: "movie", label: "Movie edits", hint: "Portrait · 9:16" }, { key: "anime", label: "Anime Edits", hint: "Music or timed lyrics" }, { key: "stock", label: "Female power (English)", hint: "one toxic line over black-and-white stock, English" },
+    /* 2 Jan 2027: the upload categories (netlify/lib/edits.mjs GROUPS upload: true) */
+    { key: "couples", label: "Couples & romance", hint: "your own uploads: couples and romance" }, { key: "memes", label: "Memes", hint: "your own uploads: funny videos and memes" }];
 
   function tap() { try { if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(8); } catch (e) {} }
   /* The Mac mini light (2 Dec 2026): offline after 90 s without a poll (the server works it out). */
@@ -677,7 +679,8 @@
   var UP_MAX = 200 * 1024 * 1024;
   /* 11 Dec 2026 (Luke: "on a video upload it should ask us what category it is for"): a required choice, nothing picked
      first; "· her photos & videos" files it under Female power (English) as hers (posts.mjs OWN_KINDS) */
-  var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" }];
+  var UP_KINDS_DEF = [{ key: "movie", label: "Movie edits" }, { key: "anime", label: "Anime Edits" }, { key: "stock", label: "Female power (English)" }, { key: "stock-hers", label: "Female power (English) · her photos & videos" },
+    { key: "couples", label: "Couples & romance" }, { key: "memes", label: "Memes" }]; /* 2 Jan 2027: posts.mjs OWN_KINDS */
   function upKinds() { var p = state.posts; return p && Array.isArray(p.uploadKinds) && p.uploadKinds.length ? p.uploadKinds : UP_KINDS_DEF; }
   var UP_GROUP = { "stock-hers": "stock" };
   var ownPreviewUrl = "";
@@ -2826,7 +2829,8 @@
       var list=schedAccounts(it||{family:family,hers:personal});
       list.filter(function(a){return a.platform==="tiktok";}).forEach(function(a){
         var journal=family==="stock" && journalGroup(a.page);
-        var grouped=journal || family==="anime" || family==="movie" || !!own;
+        // 2 Jan 2027: the upload categories book the whole group too (banks.mjs WHOLE_GROUPS)
+        var grouped=journal || family==="anime" || family==="movie" || family==="couples" || family==="memes" || !!own;
         // New files use the protective personal-media path. Saved drafts keep their recorded kind.
         if(journal && !it && !personal)return;
         var phone=!!a.page.youtubePhone;
@@ -2840,8 +2844,10 @@
         var issue="";
         var warm=false;
         if(grouped){
-          if(!groupPhoneReady(ig,a.set)){issue="Check Instagram";if(own&&stillWarming(ig)){issue="Instagram still warming up";warm=true;}}
-          if(!groupPhoneReady(a,a.set)){issue="Check TikTok";warm=false;if(own&&stillWarming(a)){issue="TikTok still warming up";warm=true;}}
+          // 2 Jan 2027: an upload category's niche in its warm-up says so too (Memes warms for 7 days first)
+          var says=!!own || family==="couples" || family==="memes";
+          if(!groupPhoneReady(ig,a.set)){issue="Check Instagram";if(says&&stillWarming(ig)){issue="Instagram still warming up";warm=true;}}
+          if(!groupPhoneReady(a,a.set)){issue="Check TikTok";warm=false;if(says&&stillWarming(a)){issue="TikTok still warming up";warm=true;}}
         }
         // Pin the entire selected group across draft processing, refreshes and retries.
         var key=[k.key,a.set,a.id,phone ? "phone" : "held",a.page.youtube,phone ? (ytOn ? yt.id : "later") : "",grouped ? (ig && ig.id || "missing") : ""].join("|");
@@ -3588,6 +3594,9 @@
   /* 26 Dec 2026 (Luke: "we also need to add the youtube to the phones, right now it shows tiktok instagram"): a phone
      has YouTube slots too, counted like TikTok and Instagram (two a phone) */
   var SLOT_PL = ["tiktok", "instagram", "youtube"], SLOT_APP = ["TikTok", "Instagram", "YouTube"];
+  /* 2 Jan 2027 (Luke put a third TikTok, Instagram and YouTube profile on the black iPhone 12): three accounts per app on a
+     phone (farm.mjs YOUTUBE_PER_PHONE) */
+  var PH_SLOTS = 3;
   /* 26 Dec 2026 (Luke: "those accounts have been changed into the new ones, so we can remove those"): an account
      switched off in Accounts (removed) is not on its phone's card any more: not in its slots, its list, its checks,
      its runs or its log. The farm still keeps its record. */
@@ -3608,7 +3617,8 @@
   }
   function slotHtml(p, f) {
     return '<div class="cs-slots">' + phoneSlots(p, f).map(function (n, i) {
-      return '<div class="pl-' + SLOT_PL[i] + '"><b>' + SLOT_APP[i] + '</b><span>' + n + ' / 2</span><em><i class="' + (n ? "used" : "") + '"></i><i class="' + (n >= 2 ? "used" : "") + '"></i></em><small>' + (n > 2 ? "Over target" : n === 2 ? "Full" : (2-n) + " open") + "</small></div>";
+      var marks = ""; for (var k = 1; k <= PH_SLOTS; k++) marks += '<i class="' + (n >= k ? "used" : "") + '"></i>';
+      return '<div class="pl-' + SLOT_PL[i] + '"><b>' + SLOT_APP[i] + '</b><span>' + n + ' / ' + PH_SLOTS + '</span><em>' + marks + '</em><small>' + (n > PH_SLOTS ? "Over target" : n === PH_SLOTS ? "Full" : (PH_SLOTS-n) + " open") + "</small></div>";
     }).join("") + "</div>";
   }
   /* 10 Dec 2026 (Luke: "in the phones section make each phone clearer"): one card per phone, read top to bottom:
@@ -3616,12 +3626,14 @@
      its timeline, a link to its page), today's runs (done / still to come / failed) and what comes next. */
   var PH_COLOURS = [["blue", "Blue"], ["white", "White"], ["black", "Black"], ["red", "Red"], ["green", "Green"], ["pink", "Pink"], ["purple", "Purple"], ["gold", "Gold"], ["silver", "Silver"]];
   function phoneColour(name) { var n = String(name || "").toLowerCase(); for (var i = 0; i < PH_COLOURS.length; i++) if (n.indexOf(PH_COLOURS[i][0]) >= 0) return PH_COLOURS[i][0]; return ""; }
-  /* "Blue Iphone13" -> "Blue iPhone 13", "Iphone 12 (black)" -> "Black iPhone 12" */
+  /* "Blue Iphone13" -> "Blue iPhone 13", "Iphone 12 (black)" -> "Black iPhone 12".
+     2 Jan 2027: a number after the model is kept, so three iPhone 12s read apart: "Farm iPhone 12 (3)" -> "iPhone 12 (3)" */
   function phoneName(name) {
     var n = String(name || "").replace(/\s+/g, " ").trim(), c = phoneColour(n), model = /iphone\s*(\d+(\s*(pro max|pro|plus|mini))?)/i.exec(n);
     if (!model) return n || "iPhone";
     var word = c ? PH_COLOURS.filter(function (x) { return x[0] === c; })[0][1] + " " : "";
-    return word + "iPhone " + model[1].replace(/\s+/g, " ").replace(/\b(pro|max|plus|mini)\b/gi, function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); });
+    var nth = /\((\d{1,2})\)\s*$/.exec(n);
+    return word + "iPhone " + model[1].replace(/\s+/g, " ").replace(/\b(pro|max|plus|mini)\b/gi, function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); }) + (nth ? " (" + nth[1] + ")" : "");
   }
   var PH_DONE = ["posted", "verified", "completed"], PH_OPEN = ["scheduled", "needs_caption", "in_progress", "being_fixed"];
   function phoneToday(p, f) {
@@ -3713,14 +3725,14 @@
   function phonesListHtml(f) {
     f = livePhones(f);
     var ph = (f.phones || []).slice().sort(function (a, b) { return phoneName(a.name).localeCompare(phoneName(b.name)); });
-    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, 2-n); }); }, [0,0,0]);
+    var free = ph.reduce(function (a, p) { return phoneSlots(p, f).map(function (n, i) { return a[i] + Math.max(0, PH_SLOTS-n); }); }, [0,0,0]);
     if (!ph.length) return farmLight(f) + '<section class="wscard fmph"><h2 class="t-lbl">iPhone farm</h2><p>No phone has checked in yet. Check the connection to the Mac mini.</p></section>';
     var connected = ph.filter(function (p) { return p.online; }).length;
     var availability = connected === ph.length ? "" : "<small>Slot counts include offline phones.</small>";
     var status = ph.length === 1 ? "1 iPhone " + (connected ? "online" : "offline") : connected + " of " + ph.length + " iPhones online";
     var summary = '<div class="cs-fleet"><strong>' + (state.farmStale || !f.online ? "Last report · " : "") + status +
       '</strong> · Open slots <b>' + free[0] + ' TikTok</b> <b>' + free[1] + ' Instagram</b> <b>' + free[2] + ' YouTube</b>' + availability + '</div>';
-    var help = fold("how", "su-how", "How the phones work", '<p class="dmeta">Allow two accounts per app on each phone. The Mac mini runs posts, warm-ups and checks.</p><p class="dmeta su-own">You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>');
+    var help = fold("how", "su-how", "How the phones work", '<p class="dmeta">Allow three accounts per app on each phone. The Mac mini runs posts, warm-ups and checks.</p><p class="dmeta su-own">You handle cables, sign-ins and appeals. Pause or resume an account on its own page.</p>');
     return farmLight(f) + summary + onePhoneHtml(f) + ph.map(function (p) { return phoneCard(p, f); }).join("") + help;
   }
   function farmBodyHtml() {
