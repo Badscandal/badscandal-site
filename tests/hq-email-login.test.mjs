@@ -317,11 +317,16 @@ test("Change my password: the current one first; other devices signed out, this 
 });
 
 /* ---------- 6. reset someone ---------- */
-test("Reset password: any admin, for someone else (Luke's own too); they are signed out and sign in again with the old HQ password; never yourself", async () => {
+/* 2 Jan 2027 (review): Luke's own login is reset by Luke only (the shared login), never by another admin: every admin
+   knows the old HQ password, so their reset of his login was a way into it */
+test("Reset password: any admin, for someone else (Luke's own only from Luke); they are signed out and sign in again with the old HQ password; never yourself", async () => {
   const { luke, lil } = await setup();
   const id = await ids();
-  /* Lilian resets Luke's (he forgot it) */
-  const r = await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } });
+  const no = await A("people/clear", { method: "POST", cookie: lil, body: { id: id[OWNER_MAIL] } });
+  assert.deepEqual([no.s, no.j.code], [403, "owner_only"]);
+  assert.equal((await A("session", { cookie: luke })).s, 200, "nothing changed");
+  /* Luke resets his own from the shared login (he forgot it) */
+  const r = await A("people/clear", { method: "POST", cookie: OWNER_COOKIE, body: { id: id[OWNER_MAIL] } });
   assert.equal(r.s, 200); assert.equal(r.j.person.hasPassword, false);
   assert.equal((await A("session", { cookie: luke })).s, 401, "signed out");
   assert.equal((await A("login", { method: "POST", body: { email: OWNER_MAIL, password: "lukes own made up password" } })).s, 401, "the old one is gone");

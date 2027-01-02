@@ -27,7 +27,24 @@ const lower = (s) => s.toLocaleLowerCase("en");
    variation selector and the tag characters of the subdivision flags. A tag may be emoji only. Spaces and signs
    (- . ! @ $ & * ...) are still refused. The same rule is in js/hq-calendar.js (the page) and tagsIn below. */
 export const TAG_CHARS = "\\p{L}\\p{M}\\p{N}_\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}\\u200D\\uFE0F\\u{E0020}-\\u{E007F}";
-const TAG_BODY = new RegExp("^[" + TAG_CHARS + "]+$", "u");
+/* 2 Jan 2027 (review): TAG_CHARS only FINDS tags in a text (tagsIn, stripHashtags). A tag that is SAVED must also have
+   the right shape, so nothing invisible gets in and "#lo\u200Dve" can't pass for #love (a different tag that looks the
+   same, which the no-repeats check would miss and an app may cut short). A tag is a row of:
+   - a letter, digit, _ or combining mark, but not an invisible one (variation selectors, the combining grapheme joiner,
+     Mongolian and Khmer invisibles, the Hangul fillers);
+   - an emoji: a pictograph shown as emoji (its own emoji look, or followed by U+FE0F, or with a skin tone), then only
+     U+200D + pictograph (families, couples, ❤️‍🔥, 🏳️‍🌈); so the joiner is only ever between two pictographs;
+   - a flag: two regional indicators, or 🏴 + tag characters + the cancel tag (🏴󠁧󠁢󠁳󠁣󠁴󠁿): tag characters nowhere else;
+   - a keycap: ONE digit, U+FE0F if any, U+20E3 (1️⃣); "#2024⃣" stays refused.
+   So #© #™ #brand™ #↔ (signs with a text look) are refused; #©️ and #‼️ (typed as emoji) are emoji and kept.
+   The same string is in js/hq-calendar.js (TAG_SHAPE there; tests/hq-coowner-emoji.test.mjs keeps them equal). No v
+   flag: an older phone browser would refuse the whole script. */
+export const TAG_SHAPE = "^(?:\\u{1F3F4}[\\u{E0030}-\\u{E0039}\\u{E0061}-\\u{E007A}]{1,6}\\u{E007F}" +
+  "|(?:(?=\\p{Emoji_Modifier_Base}).\\p{Emoji_Modifier}|(?=\\p{Extended_Pictographic})(?:\\p{Emoji_Presentation}\\uFE0F?|.\\uFE0F))" +
+  "(?:\\u200D(?=\\p{Extended_Pictographic}).(?:\\uFE0F|\\p{Emoji_Modifier})?)*" +
+  "|\\p{Regional_Indicator}{2}|(?<!\\p{N})[0-9]\\uFE0F?\\u20E3" +
+  "|(?![\\uFE00-\\uFE0F\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180B-\\u180F\\u3164\\uFFA0\\u{E0100}-\\u{E01EF}])[\\p{L}\\p{Mn}\\p{Mc}\\p{N}_])+$";
+const TAG_BODY = new RegExp(TAG_SHAPE, "u");
 /* at least one letter or emoji (a keycap 1️⃣ counts: its U+20E3), so #2024 stays refused */
 export const TAG_MUST = "\\p{L}\\p{Extended_Pictographic}\\p{Regional_Indicator}\\u20E3";
 const HAS_LETTER = new RegExp("[" + TAG_MUST + "]", "u");
@@ -42,7 +59,7 @@ export function parseHashtags(input) {
     if (!piece) continue;
     const body = piece.replace(/^[#\uff03]+/u, "");
     if (!body) continue;
-    if (!TAG_BODY.test(body) || !HAS_LETTER.test(body) || chars(body) > MAX_TAG) { if (!bad.includes(piece)) bad.push(piece); continue; }
+    if (chars(body) > MAX_TAG || !TAG_BODY.test(body) || !HAS_LETTER.test(body)) { if (!bad.includes(piece)) bad.push(piece); continue; }
     const key = lower(body);
     if (seen.has(key)) continue;
     seen.add(key); tags.push("#" + body);

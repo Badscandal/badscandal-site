@@ -395,7 +395,8 @@
         ((p.owner && !luke) || (p.coOwner && !owner) || p.scheduleOwn ? "" : '<button type="button" class="pp-btn" data-ppreset="' + esc(p.id) + '"' + b + ">Or send a one-time link</button>") +
         (p.owner || (p.coOwner && !luke) ? "" : '<button type="button" class="pp-btn" data-ppoff="' + esc(p.id) + '"' + b + ">Turn off</button>");
       /* 2 Jan 2027: "Owner rights", Luke only */
-      if (luke && !sample && !p.owner && !p.you && !p.disabled && p.role === "admin" && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCalendar !== p.id && ppl.armCo !== p.id)
+      /* 2 Jan 2027 (review): giving needs her own password and no open link (the server says the same); taking is always there */
+      if (luke && !sample && !p.owner && !p.you && !p.disabled && p.role === "admin" && (p.coOwner || (p.hasPassword && !p.link)) && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCalendar !== p.id && ppl.armCo !== p.id)
         acts += '<button type="button" class="pp-btn" data-ppco="' + esc(p.id) + '"' + b + ">" + (p.coOwner ? "Take owner rights" : "Give owner rights") + "</button>";
       if (owner && !sample && !p.owner && !p.coOwner && !p.you && !p.disabled && p.hasPassword && !p.link && ppl.arm !== p.id && ppl.armClear !== p.id && ppl.armCo !== p.id) {
         if (ppl.armCalendar === p.id) {
@@ -569,7 +570,7 @@
     /* 6 Dec 2026 (A1b): Reset password (someone else), Change my password, Sign everyone out */
     if (t.hasAttribute("data-ppclear")) { ppl.armClear = attr("data-ppclear"); ppl.arm = ""; drawPeople(); return; }
     if (t.hasAttribute("data-ppclearno")) { ppl.armClear = ""; drawPeople(); return; }
-    if (t.hasAttribute("data-ppclearyes")) { var cid = attr("data-ppclearyes"); peopleSend("people/clear", { id: cid }, cid, "row:" + cid, function (j) { ppl.armClear = ""; ppl.link = null; ppl.how = j.how || ""; ppl.ok = j.person.name + " is signed out everywhere."; }); return; }
+    if (t.hasAttribute("data-ppclearyes")) { var cid = attr("data-ppclearyes"), was = (ppl.list || []).find(function (x) { return x.id === cid; }); peopleSend("people/clear", { id: cid }, cid, "row:" + cid, function (j) { ppl.armClear = ""; ppl.link = null; ppl.how = j.how || ""; ppl.ok = j.person.name + " is signed out everywhere." + (was && was.coOwner && !j.person.coOwner ? " Owner rights are off until they make their new password; give them again then." : ""); }); return; }
     if (t.hasAttribute("data-ppchange")) { ppl.change = true; ppl.err = ""; ppl.ok = ""; drawPeople(); if ($("ppCur")) $("ppCur").focus(); return; }
     if (t.hasAttribute("data-ppchangeno")) { ppl.change = false; drawPeople(); return; }
     if (t.hasAttribute("data-ppout")) { ppl.armOut = true; drawPeople(); return; }

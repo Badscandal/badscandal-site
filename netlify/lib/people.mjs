@@ -222,8 +222,8 @@ export async function setOwnerEmail(store, now, body, me) {
 /* POST people/reset {id} -> a new link; the old one stops working. The password they have keeps working until they set
    the new one (a mis-tap never locks anyone out; turning them off is the way to stop a login at once). */
 /* 6 Dec 2026 (review): a link for Luke's OWN login only from Luke (me.owner). A link needs no old HQ password, so from
-   anyone else it would hand them his login (and with it his email and the switch). Someone else who needs to help him
-   uses Reset password: he then signs in with his email and the old HQ password. */
+   anyone else it would hand them his login (and with it his email and the switch). 2 Jan 2027 (review): Reset password
+   on his login is his alone now too (clearPassword), for the same reason. */
 export async function newLink(store, now, body, me) {
   const token = newToken();
   const person = await mutatePeople(store, (list) => {
@@ -366,8 +366,8 @@ export async function changePassword(store, now, me, body, opts = {}) {
   });
 }
 
-/* 6 Dec 2026 (A1b): POST people/clear {id}: "Reset password" for SOMEONE ELSE (Luke's own person too, for when he
-   forgets his). Their password and any link are cleared and pv is bumped (signed out everywhere). They then sign in with
+/* 6 Dec 2026 (A1b): POST people/clear {id}: "Reset password" for SOMEONE ELSE (2 Jan 2027 review: never Luke's own
+   login, from anyone: see below). Their password and any link are cleared and pv is bumped (signed out everywhere). They then sign in with
    their email and the old HQ password and make a new one. Nobody resets themselves this way (Change my password). */
 export async function clearPassword(store, now, body, me) {
   const person = await mutatePeople(store, (list) => {
@@ -375,9 +375,17 @@ export async function clearPassword(store, now, body, me) {
     if (me && me.id === p.id) fail("You can't reset your own password here. Use Change my password.", 400, "self");
     /* 2 Jan 2027 (co-owner): owner rights never reach Luke's own password, and only a login with owner rights resets a
        co-owner's (a reset lets whoever knows the old HQ password sign in as them) */
-    if (p.owner === true && me && me.coOwner === true) fail("Only Luke can reset his own password.", 403, "owner_only");
+    /* 2 Jan 2027 (review): nobody but Luke, a plain admin included (before, any admin could: every admin knows the old HQ
+       password, so that reset was a way into Luke's login). Luke can't reset himself either (above): he changes his own */
+    if (p.owner === true && !isRealOwner(me)) fail("Only Luke can reset his own password.", 403, "owner_only");
     if (coOwnerOf(p) && !hasOwnerRights(me)) fail("Only an owner can reset " + p.name + "'s password.", 403, "owner_only");
     delete p.scheduleOwn;
+    /* 2 Jan 2027 (review): a reset login can be claimed by whoever knows the old HQ password until its person makes a
+       new password, so owner rights go with the reset (kept in the log): Luke gives them again once she has one */
+    if (coOwnerOf(p)) {
+      delete p.coOwner;
+      p.coOwnerLog = [...(Array.isArray(p.coOwnerLog) ? p.coOwnerLog : []), { on: false, by: (me && me.id) || "owner", at: isoAt(now), why: "reset" }].slice(-10);
+    }
     p.salt = ""; p.hash = ""; p.link = null;
     p.pv = (p.pv || 1) + 1;
     p.updatedAt = isoAt(now);
@@ -416,6 +424,9 @@ export async function setCoOwner(store, now, body, me) {
     if (p.owner === true || p.id === me.id) fail("Choose a different login.", 403, "role");
     if (p.role !== "admin") fail("Only an admin login can have owner rights.", 403, "role");
     if (b.on && p.disabled) fail(p.name + " is turned off. Turn them on first.", 409, "disabled");
+    /* 2 Jan 2027 (review): only a login that is surely theirs, as Calendar access: with no password yet, whoever knows
+       the old HQ password could sign in as them, and an open one-time link works for whoever holds it */
+    if (b.on && (!p.hash || p.link?.exp > now)) fail(p.name + " needs their own password first (and no open one-time link). Once they've signed in and made one, give owner rights.", 409, "no_password");
     const at = isoAt(now);
     if (b.on) { if (p.coOwner === true) return p; p.coOwner = true; delete p.scheduleOwn; }
     else { if (p.coOwner !== true) return p; delete p.coOwner; }

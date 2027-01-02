@@ -290,3 +290,80 @@ test("hashtags: every role and every route saves emoji the same (upload planner,
     assert.doesNotMatch(s, /\^\[\\p\{L\}\\p\{M\}\\p\{N\}_\]\+\$/, f);
   }
 });
+
+/* ---------- 2 Jan 2027 (review) ---------- */
+test("review: no plain admin resets Luke's password (it was a way into his login); only Luke, from the shared login", async () => {
+  const { luke, third, id } = await setup();
+  const before = (await doc()).users.find((u) => u.email === LUKE_MAIL).hash;
+  const r = await A("people/clear", { method: "POST", cookie: third, body: { id: id[LUKE_MAIL] } });
+  assert.deepEqual([r.s, r.j.code], [403, "owner_only"]);
+  assert.equal((await doc()).users.find((u) => u.email === LUKE_MAIL).hash, before, "his password is untouched");
+  assert.equal((await A("session", { cookie: luke })).s, 200, "and he is still signed in");
+  await assert.rejects(People.clearPassword(auth(), Date.now(), { id: id[LUKE_MAIL] }, null), (e) => e.status === 403);
+  assert.equal((await A("people/clear", { method: "POST", cookie: OWNER_COOKIE, body: { id: id[LUKE_MAIL] } })).s, 200);
+});
+
+test("review: owner rights only for a login that is surely theirs (own password, no open link); a reset takes them off", async () => {
+  const { luke, lil, third, id } = await setup();
+  /* a new person with no password yet: refused (whoever knows the old HQ password could sign in as them) */
+  await A("people", { method: "POST", cookie: third, body: { name: "Fourth Sample", email: "fourth@example.com" } });
+  const fourth = (await ids())["fourth@example.com"];
+  const none = await A("people/coowner", { method: "POST", cookie: luke, body: { id: fourth, on: true } });
+  assert.deepEqual([none.s, none.j.code], [409, "no_password"]);
+  /* an open one-time link: refused too, even with a password */
+  assert.equal((await A("people/reset", { method: "POST", cookie: third, body: { id: id[HER_MAIL] } })).s, 200);
+  const linked = await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: true } });
+  assert.deepEqual([linked.s, linked.j.code], [409, "no_password"]);
+  assert.equal((await doc()).users.find((u) => u.email === HER_MAIL).coOwner, undefined);
+  ip++;
+  assert.equal((await A("login", { method: "POST", body: { email: "fourth@example.com", password: OLD } })).j.me, undefined, "no session from the old password");
+  /* a login of her own with no link: given */
+  const store = auth(), d = await doc();
+  d.users.find((u) => u.email === HER_MAIL).link = null;
+  await store.setJSON(People.USERS_KEY, d);
+  assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: true } })).s, 200);
+  /* taking them away is always allowed */
+  d.users = (await doc()).users; d.users.find((u) => u.email === HER_MAIL).link = { hash: "x", exp: Date.now() + 3600000 };
+  await store.setJSON(People.USERS_KEY, d);
+  assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: false } })).s, 200);
+  /* a reset drops them (logged), so the old HQ password never signs in with owner rights */
+  const d2 = await doc(); d2.users.find((u) => u.email === HER_MAIL).link = null;
+  await store.setJSON(People.USERS_KEY, d2);
+  assert.equal((await A("people/coowner", { method: "POST", cookie: luke, body: { id: id[HER_MAIL], on: true } })).s, 200);
+  const cleared = await A("people/clear", { method: "POST", cookie: luke, body: { id: id[HER_MAIL] } });
+  assert.equal(cleared.s, 200);
+  assert.equal(cleared.j.person.coOwner, undefined);
+  const her = (await doc()).users.find((u) => u.email === HER_MAIL);
+  assert.deepEqual([her.coOwner, her.coOwnerLog.at(-1).on, her.coOwnerLog.at(-1).why], [undefined, false, "reset"]);
+  ip++;
+  const back = await firstSignIn(HER_MAIL, "her second made up password");
+  assert.deepEqual(back.me, { name: "Lilian Sample", role: "admin", owner: false });
+  void lil;
+  /* the page: the button needs her password and no link, except to take them away */
+  const js = readFileSync(new URL("../js/hq.js", import.meta.url), "utf8");
+  assert.match(js, /\(p\.coOwner \|\| \(p\.hasPassword && !p\.link\)\) && ppl\.arm !== p\.id/);
+});
+
+const SHAPE_OK = ["#❤️‍🔥", "#🏳️‍🌈", "#🏴‍☠️", "#🏃🏽‍♀️", "#👩🏽‍❤️‍👨🏿", "#☝🏽", "#🇮🇪🇬🇧", "#©️", "#café", "#नमस्ते", "#ok_1", "#a1️⃣"];
+const SHAPE_BAD = ["#lo\u200Dve", "#love\u{E0041}", "#\u200D💕", "#💕\u200D", "#©", "#™", "#brand™", "#↔", "#2024⃣", "#lo\uFE0Fve",
+  "#lo\uFE0Eve", "#lo\u034Fve", "#\u3164", "#love\u3164", "#🇧", "#lo\u{E0100}ve", "#\u{E0067}\u{E0062}"];
+
+test("review: a saved tag has the emoji's own shape: nothing invisible, the joiner only between emoji, a keycap is one digit", () => {
+  assert.deepEqual(H.parseHashtags(SHAPE_OK.join(" ")).bad, []);
+  for (const t of SHAPE_BAD) assert.deepEqual(H.parseHashtags(t).bad, [t], JSON.stringify(t));
+  /* a look-alike never passes for the tag it copies */
+  assert.deepEqual(H.parseHashtags("#love #lo\u200Dve").tags, ["#love"]);
+  /* the page gives the same answers, and carries the same rule */
+  const ctx = { window: {}, document: {}, console };
+  vm.createContext(ctx);
+  const cal = readFileSync(new URL("../js/hq-calendar.js", import.meta.url), "utf8");
+  vm.runInContext(cal, ctx);
+  const page = ctx.window.HQCalendar.hashtags;
+  for (const raw of [...SHAPE_OK, ...SHAPE_BAD, SHAPE_OK.join(" "), SHAPE_BAD.join(" ")]) {
+    const a = H.parseHashtags(raw), b = page(raw);
+    assert.deepEqual([[...b.tags], [...b.bad]], [a.tags, a.bad], JSON.stringify(raw));
+  }
+  assert.ok(cal.includes("const TAG_SHAPE = " + JSON.stringify(H.TAG_SHAPE) + ";"), "the same string as the server");
+  /* no v flag: an older phone browser would refuse the whole script */
+  assert.ok(cal.includes('const TAG_BODY = new RegExp(TAG_SHAPE, "u");'));
+});
