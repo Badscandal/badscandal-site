@@ -128,7 +128,8 @@ export function personView(p, now = Date.now()) {
   return { id: p.id, name: p.name, email: p.email, role: p.role, disabled: !!p.disabled, hasPassword: !!p.hash, createdAt: p.createdAt,
     ...(p.scheduleOwn === true ? { scheduleOwn: true } : {}),
     ...(coOwnerOf(p) ? { coOwner: true } : {}),
-    link: open ? { open: true, exp: p.link.exp } : null, ...(p.owner === true ? { owner: true } : {}) };
+    /* 2 Jan 2027 (review): a first sign-in's 10-minute token is stored as a link too; `first` tells the page apart */
+    link: open ? { open: true, exp: p.link.exp, ...(p.link.first === true ? { first: true } : {}) } : null, ...(p.owner === true ? { owner: true } : {}) };
 }
 /* 2 Jan 2027 (co-owner): owner rights = the real owner or a co-owner (capability); the real owner = Luke himself
    (identity). Every check on a login asks one of the two. */

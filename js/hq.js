@@ -472,7 +472,7 @@
     ppl.err = ""; ppl.ok = ""; ppl.arm = ""; ppl.armClear = ""; ppl.armCalendar = ""; ppl.armOut = false; ppl.how = ""; ppl.change = false; ppl.at = ""; ppl.link = null;
     $("peopleSheet").hidden = false; $("scrim").hidden = false;
     drawPeople(); loadPeople();
-    checkVersion(function () { if (!$("peopleSheet").hidden) drawPeople(); });
+    checkVersion(function () { if (!$("peopleSheet").hidden) drawPeople(); }, true);
     $("peopleClose").focus();
   }
   function closePeople() {
@@ -718,8 +718,10 @@
     try { location.reload(); } catch (e) {}
     return true;
   }
-  function checkVersion(then) {
-    if (sample || !myVersion || !window.fetch || Date.now() - versionAt < 60000) return;
+  /* 2 Jan 2027 (review): opening People always asks (force), so a deploy in the last minute is never missed there;
+     the other checks keep the one-a-minute limit */
+  function checkVersion(then, force) {
+    if (sample || !myVersion || !window.fetch || (!force && Date.now() - versionAt < 60000)) return;
     versionAt = Date.now();
     fetch("/hq-sw.js?check=" + versionAt, { cache: "no-store", credentials: "omit" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
       var m = /var V = "([0-9a-f]+)"/.exec(t || "");

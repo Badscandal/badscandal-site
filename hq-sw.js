@@ -4,7 +4,7 @@
    The signed-in app checks the session before displaying current reports.
    The cache key is the full URL including the shared script and style hash. */
 var CACHE = "bs-hq-v23"; /* 19 Dec 2026: replace the old artist and Team shell. */
-var V = "fd579804d3ab";
+var V = "13c2dc29bda0";
 var SHELL = ["/hq",
   "/js/hq-lib.js?v=" + V,
   "/js/hq-motion.js?v=" + V,
@@ -27,8 +27,8 @@ var SHELL = ["/hq",
   "/hq.webmanifest",
   "/assets/hq-icon-192-v1.png"];
 var FETCH_MS = 8000;
-/* 26 Nov 2026 (Luke: "it loads kinda slowly"): the page waits at most 3.5 s for the network before this
-   device's copy of it is shown (it was 8 s), and a script whose url carries ?v=<hash> is taken from the copy
+/* 26 Nov 2026 (Luke: "it loads kinda slowly"): the page waited at most 3.5 s for the network before this
+   device's copy of it was shown (it was 8 s; since 2 Jan 2027 it is network-first again, see below), and a script whose url carries ?v=<hash> is taken from the copy
    FIRST, never asked for again: a new hash is a new url, so a new version can never be paired with an old
    script. Before, every open downloaded all the scripts again (the site serves them no-store). */
 /* 2 Jan 2027: PAGE_MS (3.5 s) is gone: the page now waits FETCH_MS before the copy (see the fetch handler). */
@@ -47,7 +47,7 @@ var FETCH_MS = 8000;
       for them (the list above is this hash only). They go when a new worker takes over.
    (hq.html also names the scripts in its head now, so they are asked for while the page is still arriving.)
    The update rules are as they were: a new hash is a new url, a script comes from the copy first, the page from
-   the network first (3.5 s), the numbers never from a copy. */
+   the network first (FETCH_MS since 2 Jan 2027; the copy only if the network fails or hangs), the numbers never from a copy. */
 var KEEP_MS = 4000;
 var box = null;
 function shell() {

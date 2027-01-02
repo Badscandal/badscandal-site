@@ -172,9 +172,13 @@ test("the confirm says what applies to this login, one line each, and never bloc
   assert.doesNotMatch(plain, /password yet|link is still open|becomes an admin/);
   const fresh = L.coOwnerQuestion({ name: "Lilian Sample", role: "admin", hasPassword: false, link: null });
   assert.match(fresh, base);
-  assert.match(fresh, / Lilian Sample hasn't made their own password yet: they set one the first time they sign in\.$/);
+  assert.match(fresh, / Lilian Sample hasn't made their own password yet: they set one the first time they sign in\. Until they do, anyone with the old HQ password and their email could sign in as them\.$/);
   const linked = L.coOwnerQuestion({ name: "Lilian Sample", role: "admin", hasPassword: true, link: { open: true, exp: 1 } });
   assert.match(linked, / Their one-time link is still open: whoever opens it sets their password\.$/);
+  /* a first sign-in in progress (its 10-minute token is kept as a link with first: true) is said as that, not as a link */
+  const signing = L.coOwnerQuestion({ name: "Lilian Sample", role: "admin", hasPassword: false, link: { open: true, exp: 1, first: true } });
+  assert.match(signing, / They are signing in for the first time right now: that sign-in sets their password\.$/);
+  assert.doesNotMatch(signing, /one-time link/);
   const creator = L.coOwnerQuestion({ name: "Creator Sample", role: "creator", hasPassword: false, link: null });
   assert.match(creator, / Their login becomes an admin\. Creator Sample hasn't made their own password yet/);
   /* taking them away: no notes */
@@ -184,7 +188,8 @@ test("the confirm says what applies to this login, one line each, and never bloc
 
 test("People from an older HQ never shows silently: it checks the live version on opening and offers Reload", () => {
   const hq = src("js/hq.js");
-  assert.match(hq, /drawPeople\(\); loadPeople\(\);\n    checkVersion\(function \(\) \{ if \(!\$\("peopleSheet"\)\.hidden\) drawPeople\(\); \}\);/);
+  assert.match(hq, /drawPeople\(\); loadPeople\(\);\n    checkVersion\(function \(\) \{ if \(!\$\("peopleSheet"\)\.hidden\) drawPeople\(\); \}, true\);/);
+  assert.match(hq, /\(!force && Date\.now\(\) - versionAt < 60000\)/, "People always asks; other checks keep the 60 s limit");
   assert.match(hq, /if \(newVersion && !sample\) h \+= '<p class="pp-how" role="status">A newer HQ is out\. This page may be missing something new\. <button type="button" class="pp-btn main" data-ppreload="1">Reload<\/button><\/p>';/);
   assert.match(hq, /if \(t\.hasAttribute\("data-ppreload"\)\) \{ try \{ location\.reload\(\); \} catch \(e\) \{\} return; \}/);
 });
@@ -223,4 +228,13 @@ test("the offline helper: the page from the network, the copy only offline or af
   const h = hung.ask("/hq", "navigate");
   hung.timers.filter((t) => t.ms === 8000).forEach((t) => t.fn());
   assert.equal(await (await h).text(), "<html>kept</html>");
+});
+
+test("People's row tells a first sign-in in progress apart from a one-time link", async () => {
+  const { personView } = await import("../netlify/lib/people.mjs");
+  const now = 1000;
+  const base = { id: "usample0009", name: "Lilian Sample", email: "lilian@example.com", role: "admin", createdAt: 1 };
+  assert.deepEqual(personView({ ...base, link: { hash: "x", exp: now + 60000, first: true } }, now).link, { open: true, exp: now + 60000, first: true });
+  assert.deepEqual(personView({ ...base, link: { hash: "x", exp: now + 60000 } }, now).link, { open: true, exp: now + 60000 });
+  assert.equal(personView({ ...base, link: { hash: "x", exp: now - 1, first: true } }, now).link, null);
 });

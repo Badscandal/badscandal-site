@@ -361,8 +361,10 @@
   function coOwnerNotes(p) {
     var n = "";
     if (p.role && p.role !== "admin") n += " Their login becomes an admin.";
-    if (!p.hasPassword) n += " " + p.name + " hasn't made their own password yet: they set one the first time they sign in.";
-    if (p.link && p.link.open) n += " Their one-time link is still open: whoever opens it sets their password.";
+    /* 2 Jan 2027 (review): say plainly who else could get in first, so Luke can have her sign in straight away */
+    if (!p.hasPassword) n += " " + p.name + " hasn't made their own password yet: they set one the first time they sign in. Until they do, anyone with the old HQ password and their email could sign in as them.";
+    if (p.link && p.link.open) n += p.link.first ? " They are signing in for the first time right now: that sign-in sets their password."
+      : " Their one-time link is still open: whoever opens it sets their password.";
     return n;
   }
   function coOwnerLine() { return "Owner rights: everything the owner can do, under their own name."; }
